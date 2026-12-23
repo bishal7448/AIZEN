@@ -146,36 +146,80 @@ float4 ps_iris(I i) : SV_Target
     float al = smoothstep(1 + w, 1 - w, r0) * col.a * saturate(.25 + a.x * 2) * b.z; return float4(k, .985) * al;
 }
 // ---- An eye on the desktop's own picture --------------------------------------------------------------------------------
-// The picture's iris takes the identity's colour where it is coloured (lids and lashes stay as they are), its pupil turns void-black
-// with a white-blue rim, crystal sparks twinkle in it, and the instrument stands round it: a dashed ring, turning arcs, 120 ticks.
-// The quad reaches 1.62 iris radii.  a: ignition, pupil (in iris radii), identity, voice level    b: clock, flash, presence, breath
-// c: grey, tighten, strength, arc angle    tex: the wallpaper exactly as the desktop shows it
+// Anime crystal eye meets instrument. The picture's iris takes the identity's colour pixel by pixel (lids, lashes and skin stay
+// as they are), its pupil turns void-black with a white rim, facets catch the light in turn and rays burst from the pupil. Round it:
+// hairlines, a segmented data band, a fine band, a few warm arcs, 120 ticks, a crosshair, a dark notched frame on the open side
+// with small instruments, and a loose field of points. The quad reaches 2.5 radii; every length below is in radii, every width in pixels.
+// a: ignition, pupil (in radii), identity, voice level     b: clock, wake sweep (0..1, 0 = none), presence, breath
+// c: grey, tighten, strength, spin                         col: frame start and end (turns, clockwise from up), state (0 idle 1 listen 2 think 3 speak), alpha
+float sectorOn(float tq, float s0, float s1) { float span = frac(s1 - s0 + 1); return step(frac(tq - s0 + 1), span); }
 float4 ps_wall(I i) : SV_Target
 {
-    const float E = 1.62; float2 p = (i.t * 2 - 1) * E; float q = length(p), w = max(fwidth(q), .004), th = atan2(p.x, -p.y), tq = th / TAU, ph = c.w / TAU;
-    float id = a.z, lv = a.w, k = c.z * (.30 + .70 * a.x), br = b.w, tg = 1 - .06 * c.y, clk = b.x; float3 G = lerp(CYAN, CRIM, id), Hi = lerp(AZ_HI, ER_HI, id);
-    float3 src = tex.Sample(lin, i.h.xy / scr.xy).rgb; float L = dot(src, float3(.30, .59, .11)), mx = max(src.r, max(src.g, src.b)), sat = mx > .001 ? (mx - min(src.r, min(src.g, src.b))) / mx : 0;
-    float inIris = smoothstep(1.04 + w, 1.0 - w, q), m = inIris * smoothstep(.10, .28, sat) * step(src.r, src.b);
-    float3 rc = G * L / max(dot(G, float3(.30, .59, .11)), .05); rc = lerp(rc, lerp(Hi, 1, .5), smoothstep(.62, 1, L)); rc = lerp(rc, L * float3(.82, .86, .92), c.x);
-    float pup = a.y * (1 + .15 * lv), pm = smoothstep(pup + w, pup - w, q); float3 em = 0;
-    // crystal sparks
-    float2 cell = float2(tq * 64, q * 9), ci = floor(cell), cf = frac(cell) - .5; float h = hash(ci + id * 17), tw = pow(saturate(sin(clk * (1.6 + 1.2 * id) + h * 40) * .5 + .5), 6) * step(.55, h);
-    em += Hi * tw * smoothstep(.45, .05, abs(cf.x) + abs(cf.y)) * smoothstep(pup, pup + .15, q) * inIris * 1.4;
-    // radial light streaks
-    float2 c1 = float2(cos(th), sin(th)); em += Hi * saturate(noise(c1 * 60 + 3) * 1.2 - .45) * smoothstep(pup, pup + .1, q) * smoothstep(1, .6, q) * .35 * (.6 + .4 * sin(clk * .8 + th * 3));
-    // the pupil's rim light, and a halo breathing round the iris
-    em += lerp(Hi, 1, .6) * exp(-pow((q - pup) / .03, 2)) * .9 + Hi * exp(-pow((q - pup) / .09, 2)) * .25 + G * exp(-pow(max(q - 1, 0) / .18, 2)) * .22 * (.55 + .45 * br);
-    // the instrument: dashed ring, arcs (three soft for AIZEN, two sharp for EREN), 120 ticks with a long one every tenth, a hairline
-    em += lerp(G, Hi, .3) * ring_(q, 1.10 * tg, .008, w) * step(.45, frac(tq * 56 - ph * .3)) * .9;
-    float aa = w / (TAU * max(q, .05)), m3 = 0, m2 = 0;
-    [unroll] for (int j = 0; j < 3; j++) m3 = max(m3, smoothstep(.085 + aa, .085 - aa, abs(frac(tq - ph - j / 3.0 + .5) - .5)));
-    [unroll] for (int j2 = 0; j2 < 2; j2++) m2 = max(m2, smoothstep(.115 + aa, .115 - aa, abs(frac(tq + ph * 1.6 - j2 * .5 + .5) - .5)));
-    em += lerp(G, Hi, .2 + .4 * id) * lerp(m3 * ring_(q, 1.25 * tg, .022, w), m2 * ring_(q, 1.25 * tg, .010, w), id) * 1.1 + G * exp(-pow((q - 1.25 * tg) / .06, 2)) * lerp(m3, m2, id) * .3;
-    float ti = (tq + ph * .25) * 120, ix = floor(ti + .5), lg = step(fmod(ix + 1200, 10), .5), dp = abs(ti - ix) / 120 * TAU * q, i0 = lerp(1.38, 1.34, lg) * tg, i1 = lerp(1.44, 1.50, lg) * tg;
-    em += lerp(G, Hi, .2 + .6 * lg) * smoothstep(.006 + w * .6, .006 - w * .6, dp) * smoothstep(i0 - w, i0 + w, q) * smoothstep(i1 + w, i1 - w, q) * lerp(.6, 1.1, lg);
-    em += G * ring_(q, 1.56 * tg, .004, w) * .5 + Hi * b.y * exp(-q * q * 2) * .8;
-    em *= k * (1.0 + .45 * br) * (1 + .5 * lv); em = lerp(em, dot(em, float3(.30, .59, .11)) * float3(.82, .86, .92), c.x);
-    float4 o = lerp(float4(rc * m, m), float4(.004, .006, .010, 1), pm); o.rgb += em; return o * col.a * b.z;
+    const float E = 2.5; float2 p = (i.t * 2 - 1) * E; float q = length(p), px = max(fwidth(q), .002), th = atan2(p.x, -p.y), tq = frac(th / TAU + 1), sp = c.w;
+    float id = a.z, lv = a.w, k = c.z * (.30 + .70 * a.x), br = b.w, tg = 1 - .06 * c.y, clk = b.x, st = col.z; bool think = st > 1.5 && st < 2.5, listen = st > .5 && st < 1.5;
+    float3 G = lerp(CYAN, CRIM, id), Hi = lerp(AZ_HI, ER_HI, id), Wm = lerp(float3(1, .71, .43), float3(1, .47, .69), id), Wh = float3(.92, .96, 1);
+    // 1. the picture's iris, recoloured exactly where it is blue
+    float3 src = tex.Sample(lin, i.h.xy / scr.xy).rgb; float L = dot(src, float3(.30, .59, .11));
+    float m = smoothstep(1.17, 1.12, q) * smoothstep(.07, .17, src.b - src.r) * smoothstep(.2, .3, src.b);
+    float3 rc = G * L / max(dot(G, float3(.30, .59, .11)), .05); rc = lerp(rc, lerp(Hi, 1, .35), smoothstep(.72, 1, L)) * .92; rc = lerp(rc, L * float3(.82, .86, .92), c.x);
+    float pup = a.y * (1 + .16 * lv) * (think ? .86 : 1), pm = smoothstep(pup + px, pup - px, q); float3 em = 0;
+    float inner = smoothstep(pup, pup + .08, q) * smoothstep(1.02, .92, q);
+    // 2. crystal facets: staggered polar cells, each a small diamond that catches the light in its own time
+    { float row = floor((q - pup) * 11), off = fmod(row, 2) * .5; float2 cl = float2(tq * 64 + off, (q - pup) * 11); float2 ci = floor(cl), cf = frac(cl) - .5; float h = hash(ci + id * 13.7);
+      float tw = .5 + .5 * sin(clk * (1 + 1.6 * hash(ci + 3.1)) * (think ? 2 : 1) + h * 40); float u = saturate((q - pup) / (1 - pup));
+      em += lerp(Wh, Hi, saturate(u * 2.2)) * smoothstep(.5, .1, abs(cf.x) * 1.2 + abs(cf.y)) * (.06 + .55 * tw * tw) * (1 - .45 * u) * inner * (1 + .6 * lv) * step(.18, h); }
+    // 3. rays from the pupil; one in seven is long and reaches past the iris
+    { float n = 96, ri = floor(tq * n + .5), h = hash(float2(ri, 7 + id)), ang = abs(frac(tq * n + .5) - .5) / n * TAU * q; bool lng = h > .86;
+      float f = .55 + .45 * sin(clk * 1.7 + h * 50), len = lng ? 1.18 + .45 * f + .3 * lv : .7 + .3 * h; len *= 1 + .15 * lv;
+      float ray = smoothstep((lng ? 1.6 : .9) * px, 0, ang) * smoothstep(pup * 1.1, pup * 1.4, q) * smoothstep(len, len * .55, q);
+      em += lerp(Wh, Hi, saturate(q / len)) * ray * (lng ? .65 : .3) * f; }
+    // 4. the pupil's white rim, a thin ring of colour outside it, and part of a second one that turns
+    em += lerp(Wh, Hi, .2) * ring_(q, pup + 1.5 * px, .9 * px, px) * 1.3 + Hi * exp(-pow((q - pup) / .05, 2)) * .3;
+    em += Hi * ring_(q, pup * 1.42, .5 * px, px) * .7 + Hi * ring_(q, pup * 1.42 + 3 * px, .3 * px, px) * sectorOn(tq, frac(sp * .08), frac(sp * .08) + .62) * .35;
+    // 5. glints: a soft crescent and a slow four-point star
+    { float2 g0 = p - float2(-.34, -.42); g0 = float2(g0.x * .8 + g0.y * .6, -g0.x * .6 + g0.y * .8); em += Wh * smoothstep(1, .2, length(g0 / float2(.16, .05))) * .35;
+      float2 s0 = p - float2(.5, -.46); float ca = cos(clk * .3), sa = sin(clk * .3); s0 = float2(s0.x * ca - s0.y * sa, s0.x * sa + s0.y * ca); float sr = .2, tw = .6 + .4 * sin(clk * 2.4 + id * 3);
+      float star = saturate(1 - abs(s0.x) / sr - abs(s0.y) / (sr * .12)) + saturate(1 - abs(s0.y) / sr - abs(s0.x) / (sr * .12)); em += Wh * star * star * .9 * tw; }
+    // 6. hairlines
+    em += Hi * (ring_(q, 1.09 * tg, .4 * px, px) * .5 + ring_(q, 1.18 * tg, .4 * px, px) * .28 + ring_(q, 1.68 * tg, .4 * px, px) * .22 + ring_(q, 1.96 * tg, .4 * px, px) * .14);
+    // 7. the data band: 84 blocks, some missing, the lit ones flicker (with the voice while listening, fast while thinking)
+    { float n = 84, t1 = frac(tq - sp * .55 / TAU + 2) * n, bi = floor(t1), f = frac(t1), on = step(.22, hash(float2(bi, 1 + id))), wd = .45 + .45 * hash(float2(bi, 2 + id));
+      float hot = step(.55 - (listen ? lv * 1.2 : 0), sin(clk * (think ? 9 : 3) + hash(float2(bi, 3)) * 40)); float band = smoothstep(1.24 * tg - px, 1.24 * tg, q) * smoothstep(1.33 * tg + px, 1.33 * tg, q);
+      em += lerp(G * .38, Hi * .95, hot) * band * on * step(f, wd); }
+    { float n = 220, t1 = frac(tq + sp * .32 / TAU + 2) * n, bi = floor(t1), f = frac(t1), h = hash(float2(bi, 9 + id)), band = smoothstep(1.38 * tg - px, 1.38 * tg, q) * smoothstep(1.43 * tg + px, 1.43 * tg, q);
+      em += lerp(G * .45, Wh * .9, step(.9, h)) * band * step(.35, hash(float2(bi, 5 + id))) * step(f, .55); }
+    // 8. three warm arcs, longer while thinking
+    [unroll] for (int j = 0; j < 3; j++) { float s0 = hash(float2(j, 21 + id)) + sp * (.9 + j * .3) / TAU, len = (.18 + .3 * hash(float2(j, 22 + id))) / TAU * (think ? 1.8 : 1);
+      em += Wm * ring_(q, (1.355 - j * .012) * tg, 1.2 * px, px) * sectorOn(tq, frac(s0), frac(s0) + len) * .9; }
+    // 9. 120 ticks, a long one every tenth
+    { float ti = (tq + sp * .22 / TAU) * 120, ix = floor(ti + .5), lg = step(fmod(ix + 1200, 10), .5), dp = abs(ti - ix) / 120 * TAU * q, i0 = lerp(1.53, 1.5, lg) * tg, i1 = lerp(1.58, 1.62, lg) * tg;
+      em += lerp(G * .5, Hi, lg) * smoothstep(lerp(.4, .8, lg) * px + px * .5, lerp(.4, .8, lg) * px - px * .5, dp) * smoothstep(i0 - px, i0, q) * smoothstep(i1 + px, i1, q); }
+    // 10. a crosshair broken where the eye is, and four small crosses
+    { float2 ap = abs(p); float lx = smoothstep(.6 * px, 0, ap.y) * step(1.72, ap.x) * step(ap.x, 2.3), ly = smoothstep(.6 * px, 0, ap.x) * step(1.72, ap.y) * step(ap.y, 2.3);
+      float2 dq = ap - 1.86 * .7071; float cr = (smoothstep(.6 * px, 0, abs(dq.y)) * step(abs(dq.x), 4 * px) + smoothstep(.6 * px, 0, abs(dq.x)) * step(abs(dq.y), 4 * px));
+      em += Hi * saturate(lx + ly + cr) * .35; }
+    // 11. the field of points: loose clusters of dots and a few squares, drifting
+    { float n = 160, a1 = frac(tq + (clk * .02) / TAU * lerp(1, 1.6, id)) * n, ai = floor(a1), af = frac(a1) - .5, rr = (q - 1.9) * 14, ri = floor(rr), rf = frac(rr) - .5;
+      float h = hash(float2(ai, ri + 31 * id)), cl = step(.45, noise(float2(ai / n * 9 + id * 5, 1.3))), dsz = .18 + .22 * hash(float2(ai, ri + 7)), sq = step(.8, hash(float2(ai, ri + 3)));
+      float2 d2 = float2(af * TAU * q / n * 14, rf); float dot_ = lerp(smoothstep(dsz, dsz * .6, length(d2)), step(max(abs(d2.x), abs(d2.y)), dsz * .8), sq);
+      em += lerp(Hi, Wm, sq * step(.9, h)) * dot_ * step(.78, h) * cl * step(1.9, q) * step(q, 2.45) * (.25 + .6 * (.5 + .5 * sin(clk * 2 + h * 30))); }
+    em *= k * (1.0 + .35 * br) * (1 + .5 * lv);
+    // 12. the dark notched frame on the open side, with a barcode, three dials and a level trace on it
+    float4 o = float4(rc * m, m); o = lerp(o, float4(.004, .006, .010, 1), pm);
+    { float span = frac(col.y - col.x + 1), u = frac(tq - col.x + 1) / span, inside = step(frac(tq - col.x + 1), span); float part = floor(u * 5), pu = frac(u * 5), gapw = .03 / (span * TAU) * 5;
+      float r0 = 1.72 * tg, r1 = (fmod(part, 2) > .5 ? 1.86 : 1.86 + 6 * px / 1) * tg, body = inside * step(gapw, pu) * step(pu, 1 - gapw) * smoothstep(r0 - px, r0, q) * smoothstep(r1 + px, r1, q);
+      float edge = body * (1 - smoothstep(0, 1.2 * px, min(q - r0, r1 - q)));
+      float ang = (u * span) * TAU * q;   // arc length from the frame's start, in radii
+      float bc = step(.12, u) * step(u, .12 + 14 * .012 / (span * TAU)) * step(.5, hash(float2(floor((u - .12) * span * TAU / .012), floor(clk * 6) + id))) * step(abs(frac((u - .12) * span * TAU / .012) - .5), .25) * step(r0 + 3 * px, q) * step(q, r1 - 3 * px);
+      float dials = 0; [unroll] for (int j = 0; j < 3; j++) { float da = col.x + span * (.44 + j * .07), cx = sin(da * TAU), cy = -cos(da * TAU); float2 dc = p - float2(cx, cy) * (r0 + r1) * .5; float dr = length(dc), dth = frac(atan2(dc.x, -dc.y) / TAU + 1), v = frac(.82 - j * .18 + .06 * sin(clk + j));
+        dials += ring_(dr, 4.2 * px, .8 * px, px) * (.25 + .75 * step(dth, v)); }
+      float tr = 0; { float tu = (u - .74) * span * TAU / .011; float hgt = (r1 - r0 - 6 * px) * (.5 + .5 * sin(floor(tu) * .9 + clk * 4) * (.3 + lv)); tr = step(0, tu) * step(tu, 24) * step(abs(frac(tu) - .5), .3) * step(r0 + 3 * px, q) * step(q, r0 + 3 * px + hgt); }
+      o = lerp(o, float4(.012, .03, .07, 1) * (.62 * k + .1) / max(.62 * k + .1, .001), body * (.62 * k + .1));
+      em += Hi * (edge * .55 + bc * .9 + tr * .9) * k + lerp(Hi, Wm, .5) * dials * .9 * k; }
+    // 13. waking: a scan line sweeps once round
+    if (b.y > 0) { float d = frac(tq - b.y + 1); em += Hi * smoothstep(.095, 0, d) * step(q, 1.9) * step(.3, q) * .35 * (1 - b.y) * k + Hi * smoothstep(1.5 * px, 0, abs(d - .0005) * TAU * q) * step(q, 1.9) * .6 * k; }
+    em = lerp(em, dot(em, float3(.30, .59, .11)) * float3(.82, .86, .92), c.x);
+    o.rgb += em; return o * col.a * b.z;
 }
 // The dark rim the cockpit's light sits on. a.x: which edge of the screen (0 top, 1 bottom, 2 left, 3 right)
 float4 ps_shade(I i) : SV_Target { float u = a.x < .5 ? i.t.y : a.x < 1.5 ? 1 - i.t.y : a.x < 2.5 ? i.t.x : 1 - i.t.x; float k = 1 - u; k = k * k * (3 - 2 * k) * col.a; return float4(col.rgb * k, k); }
@@ -222,4 +266,32 @@ float4 ps_final(P i) : SV_Target
 {
     float4 x = tex.Load(int3(i.h.xy, 0)); float3 g = tex2.Sample(lin, i.t).rgb; x.rgb += g * a.x; float3 over_ = max(x.rgb - .82, 0); x.rgb = min(x.rgb, .82) + .18 * (1 - exp(-over_ / .18));
     float dither = (hash(i.h.xy + frac(scr.z)) - .5) / 255; x.rgb += dither * step(.004, x.a); x.a = saturate(x.a); return x;
+}
+
+// ---- The glass card of the side panels, and the small rounded shapes inside them ------------------------------------------
+// A rounded sheet, tinted with the identity's light at its top-left and deepening to navy below, a hairline of white round it, a
+// brighter line along its top edge and one soft glow outside. The desktop can't be blurred through an overlay, so the sheet is
+// denser than the frosted glass it is drawn after. The quad is the shape grown by b.w on every side, to leave room for the glow.
+// col: colour, alpha     a: tint at the top-left, body density, hairline, top light     b: width, height, corner radius, margin
+// c: outer glow, dark glass (0..1), gradient toward the highlight, mode (0 card, 1 flat fill with a sideways gradient, 2 an upright bar)
+float4 ps_card(I i) : SV_Target
+{
+    float m = b.w; float2 s = b.xy, p = i.t * (s + 2 * m) - m; float r = min(b.z, min(s.x, s.y) * .5);
+    float2 q = abs(p - s * .5) - (s * .5 - r); float d = length(max(q, 0)) + min(max(q.x, q.y), 0) - r;
+    float w = max(fwidth(d), .5), in_ = smoothstep(w * .5, -w * .5, d); float2 g = saturate(p / s); float3 A = col.rgb, Hi = lerp(A, ICE, .45);
+    float4 o = 0;
+    if (c.w < .5)
+    {
+        float t = saturate(g.x * .34 + g.y * .94);
+        float3 deep = lerp(float3(.024, .063, .125), float3(.016, .047, .102), t), base = lerp(A * .55, deep, smoothstep(0, .42, t) * (1 - a.x) + a.x * .0);
+        base = lerp(base, lerp(float3(.075, .082, .11), float3(.024, .031, .055), t), c.y);
+        float al = lerp(a.y * .9, a.y, t); o = float4(base * al, al) * in_;
+        float rim = smoothstep(w * 1.3, 0, abs(d + .6)) * in_;
+        float top = smoothstep(s.y * .35, 0, p.y) * smoothstep(0, r * 1.2, min(p.x, s.x - p.x) + r * .6);
+        o.rgb += lerp(float3(1, 1, 1), Hi, .3) * rim * (a.z + a.w * top); o.a = saturate(o.a + rim * (a.z + a.w * top) * .9);
+        float gl = exp(-max(d, 0) / max(m * .32, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .55);
+    }
+    else if (c.w < 1.5) { float3 f = lerp(A, Hi, g.x * c.z); o = float4(f, 1) * in_; float gl = exp(-max(d, 0) / max(m * .4, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .6); }
+    else { float3 f = lerp(Hi, A * .8, g.y); float al = lerp(1, .55, g.y); o = float4(f * al, al) * in_; float gl = exp(-max(d, 0) / max(m * .4, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .6); }
+    return o * col.a;
 }

@@ -92,5 +92,17 @@ public sealed class Words : IDisposable
         }
         catch (Exception e) { Log.Error("picture", e); return null; }
     }
+    /// <summary>A picture laid out as the desktop shows it on a w by h screen: drawn at (x, y) with the size dw by dh, black elsewhere.</summary>
+    public ID3D11ShaderResourceView? Desktop(string file, int w, int h, float x, float y, float dw, float dh)
+    {
+        var key = $"{file}|desk|{w}|{h}|{x}|{y}|{dw}|{dh}"; if (_pics.TryGetValue(key, out var p)) return p.Item1;
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory(); using var dec = wic.CreateDecoderFromFileName(file); using var frame = dec.GetFrame(0); using var conv = wic.CreateFormatConverter(); conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA, Vortice.WIC.BitmapDitherType.None, null, 0, Vortice.WIC.BitmapPaletteType.Custom);
+            var (_, v) = Canvas(w, h, dc => { using var bmp = dc.CreateBitmapFromWicBitmap(conv); dc.Clear(new Vortice.Mathematics.Color4(0, 0, 0, 1)); dc.DrawBitmap(bmp, new Rect(x, y, dw, dh), 1, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, null, null); });
+            _pics[key] = (v, 0); return v;
+        }
+        catch (Exception e) { Log.Error("picture", e); return null; }
+    }
     public void Dispose() { foreach (var b in _cache.Values) { b.View.Dispose(); b.Texture.Dispose(); } foreach (var p in _pics.Values) p.Item1.Dispose(); _fonts.Dispose(); _dc.Dispose(); _dev.Dispose(); _f.Dispose(); _dw.Dispose(); }
 }

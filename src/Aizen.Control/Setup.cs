@@ -45,6 +45,11 @@ sealed partial class Window_
         Put(Row("Call you", "How I address you.", Field("Call you", V("address", "sir"), Keep("address"), 160)), Row("What you do", "One sentence, such as “a photographer who runs a small shop”. I use it to give better answers. It goes to the AI you choose.", Field("What you do", V("about", ""), Keep("about"), 340)), Row("Your city", "For the weather.", Field("Your city", V("city", ""), Keep("city"), 200)));
         if (brief) return;
         Put(Row("A little humour", "At most once a day, and never about something serious.", Switch("A little humour", V("humour", "true") == "true", Keep("humour"))), Row("Favourite YouTube channel", "For “play the latest video from my favourite channel”.", Field("Favourite channel", V("youtube.favorite", ""), Keep("youtube.favorite"), 260)));
+        Put(Head("Side panels"), Row("Your city", "For the Weather panel. Only its name is sent, to Open-Meteo.", Field("Your city", V("city", ""), Keep("city"), 220)),
+            Row("Markets", "Yahoo Finance symbols, separated by commas: ^NSEI is NIFTY 50, ^BSESN is SENSEX, RELIANCE.NS is an NSE share, AAPL a US one. The first is shown large.", Field("Markets", V("panels.stocks", "^NSEI,RELIANCE.NS,TCS.NS,INFY.NS"), Keep("panels.stocks"), 340)),
+            Row("Crypto", "CoinGecko names, separated by commas, such as bitcoin, ethereum, solana, dogecoin.", Field("Crypto", V("panels.coins", "bitcoin,ethereum,solana"), Keep("panels.coins"), 340)),
+            Row("News feed", "The web address of any RSS or Atom feed. Headlines are shown, never acted on.", Field("News feed", V("panels.news", "https://feeds.bbci.co.uk/news/technology/rss.xml"), Keep("panels.news"), 420)),
+            Row("Which panels", "Six at a time. Choose them with the grid button on the rail at the left of the cockpit.", Text("Chosen on screen", 15, Mist)));
         Put(Head("Where your files are"), Row("Folders I may search", "Separated by semicolons. Empty means Desktop, Documents, Downloads and your media folders.", Field("Folders I may search", V("files.folders", ""), Keep("files.folders"), 340)), Row("Recording folders", "Separated by semicolons. Empty means Videos.", Field("Recording folders", V("recordings.folders", ""), Keep("recordings.folders"), 340)));
     }
     Task You() { You_(false); return Task.CompletedTask; }

@@ -29,6 +29,7 @@ It is free and open source. You bring your own AI: an online service with your o
 - **Two identities.** AIZEN is blue (`#57ADED`, highlight `#96D7FF`, on deep navy `#04101E`), calm and slow. EREN is violet (`#A878F0`, highlight `#CDAFFF`), sharper and quicker, and takes over for long reasoning or when you say "EREN mode on". In the centre only one is shown at a time, at the same size and in the same place. The active name is shown everywhere.
 - **A new eye**, drawn for this project: a void-black pupil with a white-blue rim light, radial fibres, a dashed ring, two or three turning arcs, 120 ticks with a longer one every tenth, four corner brackets, ripples when it wakes and a faint field of drifting points. Idle breathes about every 4 seconds, Listening tightens the rings and pulses with the microphone, Thinking spins the arcs 2.5 times as fast, Speaking pulses with the voice, and Off is grey and still. "Less motion" stops all turning and ripples.
 - **Eyes on your own wallpaper.** Give AIZEN a picture with two eyes in it, and when the cockpit is open AIZEN lives in one eye and EREN in the other: the iris takes their colour and the rings, arcs, ticks, brackets and ripples are drawn around it. See [Eye wallpaper](#eye-wallpaper).
+- **Glass side panels.** Rounded, frosted cards at both sides of the cockpit. Pick six of 19 with the grid button on the rail at the left: system status, processor cores, storage, today, voice, accounts, greeting, weather, markets, crypto, headlines, network, battery, now playing, a focus timer, tasks, this week, coming up and shortcuts. They are sized to your screen, from a small laptop to 4K.
 - Every eye design here is original. No anime eye patterns are drawn.
 
 | EREN thinking deeply |
@@ -50,7 +51,7 @@ No picture ships with AIZEN. To use your own, put it in a folder called `wallpap
 }
 ```
 
-`x`, `y` and `r` are each iris's centre and radius in the picture's own pixels; `pupil` is the pupil's radius as a share of `r`. Set the same picture as your desktop wallpaper with the fit **Fill**. The eyes appear only while the cockpit is open (Ctrl+Alt+H) and only while the desktop shows that picture.
+`x` and `y` are the centre of each pupil and `r` a radius that takes in the whole iris, in the picture's own pixels; `pupil` is the pupil's radius as a share of `r`. They needn't be exact: when AIZEN starts it finds each pupil in the picture itself and centres the eye on it. Set the same picture as your desktop wallpaper with any fit; AIZEN places the eyes the way Windows places the picture, on any screen size. The eyes appear only while the cockpit is open (Ctrl+Alt+H) and only while the desktop shows that picture.
 
 A personal installer can carry your picture and set it as the wallpaper for you: put the folder at `private/wallpaper` (git never sees it) and run `./scripts/package.ps1 -Personal`. Don't publish that installer: the picture is not yours to share unless you made it.
 
@@ -69,11 +70,11 @@ A personal installer can carry your picture and set it as the wallpaper for you:
 
 ## Install
 
-1. Download `AIZEN-Setup-1.0.0.exe` from this repository's Releases page and run it. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer, about 300 MB, and no administrator rights.
+1. Download `AIZEN-Setup-1.1.0.exe` from this repository's Releases page and run it. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer, about 300 MB, and no administrator rights.
 2. Windows may say **"Windows protected your PC"**, because the installer isn't signed with a paid certificate. Compare the file's SHA-256 with the one in `SHA256.txt` on the same page, then choose *More info*, *Run anyway*. If they differ, don't run it.
 
    ```powershell
-   Get-FileHash .\AIZEN-Setup-1.0.0.exe
+   Get-FileHash .\AIZEN-Setup-1.1.0.exe
    ```
 3. AIZEN opens, and its first page asks for an AI key.
 
@@ -113,7 +114,7 @@ Things to try: "what's my plan today", "add a task: edit the video by Friday", "
 
 ## Privacy
 
-Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\AizenAssistant`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).
+Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\AizenAssistant`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. The side panels for weather, markets, crypto and headlines ask Open-Meteo, Yahoo Finance, CoinGecko and your news feed directly, sending only a city name, the symbols and coin names you chose, and nothing about you; the other panels read this PC only. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Build it yourself
 

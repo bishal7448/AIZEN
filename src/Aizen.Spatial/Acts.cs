@@ -30,7 +30,7 @@ public sealed partial class App
 
     string Act(string from, string id)
     {
-        _hudSince = _now;
+        _hudSince = _now; if (SideAct(from, id)) return "";
         switch (id)
         {
             case "close": if (Of(from) is { } p) { if (p is GuidePanel) Unguide(); p.Dismiss(); _s.Play("dismiss"); Rects(); } break;

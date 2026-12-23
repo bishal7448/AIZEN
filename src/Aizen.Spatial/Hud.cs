@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using Aizen.Shell;
@@ -197,14 +198,15 @@ public sealed class LinksPanel(Engine e, Words w) : Panel(e, w)
 
 public sealed partial class App
 {
-    readonly Readings _read = new(); Cockpit _pit = null!; bool _hud; (string, string)[] _links = []; double _hudSince; static readonly string[] LeftSide = ["vitals", "cores", "voice"], RightSide = ["today", "drives", "links"];
-    static bool Fixed(string id) => id == "dock" || LeftSide.Contains(id) || RightSide.Contains(id);
+    readonly Readings _read = new(); Cockpit _pit = null!; bool _hud; (string, string)[] _links = []; double _hudSince; readonly Side _side = new(); string[] _show = Catalog.Standard;
+    string[] LeftSide => [.. _show.Take(3).Select(k => "card." + k)]; string[] RightSide => [.. _show.Skip(3).Select(k => "card." + k)];
+    static bool Fixed(string id) => id is "dock" or "rail" or "picker" || id.StartsWith("card.");
     string Key(string id) => _hud && Fixed(id) ? "hud:" + id : id;
 
     void Hud(bool on)
     {
         if (_hud == on) return; _hud = on; _hudSince = _now; _eye.Hud = on; if (on) _paper = Paper.Find(_t, _w, _h, _unseen); _pit.In.To = on ? 1 : 0; if (_still) _pit.In.Jump(on ? 1 : 0);
-        if (on) { foreach (var p in _panels) if (p is not Approval) p.Dismiss(); _s.Play("activate", .8f); Open(new Dock(_e, _t, Lit)); foreach (var id in new[] { "vitals", "drives", "cores", "links", "voice" }) Widget(id); if (_live && !_online) _askBy = _now + 25; else Demo("today"); }
+        if (on) { foreach (var p in _panels) if (p is not Approval) p.Dismiss(); _s.Play("activate", .8f); Open(new Dock(_e, _t, Lit)); (_show, _side.Dark) = Catalog.Load(); Open(new Rail(_e, _t, _side, () => _show, () => _now)); foreach (var k in _show) Open(new Card(_e, _t, k, _read, _side, () => _now)); _side.Asked = -999; _ = Links(); if (_live && !_online) _askBy = _now + 25; }
         else { foreach (var p in _panels) if (p.Leaving < 0) p.Dismiss(); _s.Play("dismiss"); }
         Rects(); Home();
     }
@@ -221,25 +223,95 @@ public sealed partial class App
         catch (Exception e) { Log.Error("links", e); }
     }
 
-    /// <summary>Stacks the windows at each side of the cockpit. Any the owner has moved stays where it was put, and the others make room for it.</summary>
+    /// <summary>How large the side panels are drawn on this screen: as designed on a 1920 by 1080 screen, smaller on a small one, larger on a large one,
+    /// and smaller again when the eyes in the picture would otherwise sit under them.</summary>
+    float SideZoom()
+    {
+        float z = MathF.Min(_w / 1920f, (Bottom - 130) / 840f);
+        if (_eye.Wall is { } w) { var (l, r) = w.A.X < w.B.X ? (w.A, w.B) : (w.B, w.A); z = MathF.Min(z, MathF.Max((l.X - 1.2f * l.Z) / 432f, (_w - r.X - 1.2f * r.Z) / 370f)); }
+        return Math.Clamp(z, .7f, 2.5f);
+    }
+    /// <summary>Puts the six glass cards in their places, three at each side, the rail at the left edge and the picker in the middle. Any the owner has moved stays where it was put.</summary>
     void Flow()
     {
-        if (!_hud) return;
-        const float gap = 26; var taken = _panels.Where(p => p.Leaving < 0 && Fixed(p.Id) && p.Id != "dock" && (p.Kept || _kept.ContainsKey(Key(p.Id)))).Select(p => (X: p.X.V, Y: p.Y.V, p.W, p.H)).ToList();
-        // The first free height in a column, stepping past anything already standing there.
-        float? Free(Panel p, float x)
-        {
-            float y = 88; for (int n = 0; n <= taken.Count; n++) { if (y + p.H > Bottom - 30) return null; var hit = taken.FindIndex(t => x < t.X + t.W + 8 && t.X < x + p.W + 8 && y < t.Y + t.H + gap - 1 && t.Y < y + p.H + gap - 1); if (hit < 0) return y; y = taken[hit].Y + taken[hit].H + gap; }
-            return null;
-        }
-        foreach (var (side, home) in new[] { (LeftSide, false), (RightSide, true) })
-            foreach (var id in side)
-            {
-                if (Of(id) is not { Leaving: < 0 } p || p.Kept || _kept.ContainsKey(Key(id))) continue; float X(bool r) => r ? _w - 54 - p.W : 54; var right = home; var at = Free(p, X(home)); if (at == null) { right = !home; at = Free(p, X(right)); }
-                if (at is not { } y) { p.Dismiss(); continue; }                // better one window fewer than two on top of each other
-                var fresh = p.Age <= 0; p.X.To = X(right); p.Y.To = y; if (fresh || _still) { p.X.Jump(p.X.To); p.Y.Jump(y); } p.Right = right; taken.Add((p.X.To, y, p.W, p.H)); Touch(p);
-            }
+        if (!_hud) return; float z = SideZoom();
+        void Place(Panel p, float x, float y, bool right) { p.Zoom = z; if (p.Kept || _kept.ContainsKey(Key(p.Id))) return; var fresh = p.Age <= 0; p.X.To = x; p.Y.To = y; if (fresh || _still) { p.X.Jump(x); p.Y.Jump(y); } p.Right = right; Touch(p); }
+        if (Of("rail") is { Leaving: < 0 } rail) Place(rail, 18 * z, 236 * z, false);
+        for (int i = 0; i < _show.Length; i++) if (Of("card." + _show[i]) is { Leaving: < 0 } c) Place(c, i < 3 ? 92 * z : _w - 370 * z, (112 + i % 3 * 248) * z, i >= 3);
+        if (Of("picker") is { Leaving: < 0 } pk) { var pz = MathF.Min(1.4f, MathF.Min((_w - 60) / pk.W, (Bottom - 40) / pk.H)); pk.Zoom = pz; pk.X.To = (_w - pk.W * pz) / 2; pk.Y.To = MathF.Max(20, (Bottom - pk.H * pz) / 2); if (pk.Age <= 0 || _still) { pk.X.Jump(pk.X.To); pk.Y.Jump(pk.Y.To); } Touch(pk); }
         Rects();
+    }
+    /// <summary>Opens the cards the owner now wants and closes the rest, then keeps the choice.</summary>
+    void Choose(string[] show, bool save = true)
+    {
+        _show = Catalog.Clean(show); if (save) Catalog.Save(_show, _side.Dark); if (!_hud) return;
+        foreach (var p in _panels.ToArray()) if (p is Card c && c.Leaving < 0 && !_show.Contains(c.Kind)) p.Dismiss();
+        foreach (var k in _show) if (Of("card." + k) is not { Leaving: < 0 }) Open(new Card(_e, _t, k, _read, _side, () => _now));
+        _side.Asked = -999; Flow();
+    }
+    /// <summary>A touch on a card, the rail or the picker. True when it was one of theirs.</summary>
+    bool SideAct(string from, string id)
+    {
+        if (from == "rail" && id.StartsWith("spot.")) { _side.SpotId = id[5..]; _side.Spot = _now + 2.5; return true; }
+        if (id == "pick" || id == "panels.pick") { if (Of("picker") is { Leaving: < 0 } o) { o.Dismiss(); Rects(); return true; } var pk = new Picker(_e, _t, _side); pk.Chosen.AddRange(_show); Open(pk); return true; }
+        if (id.StartsWith("panels.set ")) { Choose(id[11..].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)); return true; }
+        if (id == "panels.dark") { _side.Dark = !_side.Dark; Catalog.Save(_show, _side.Dark); return true; }
+        if (from == "picker" && Of("picker") is Picker p)
+        {
+            if (id.StartsWith("opt.")) { var k = id[4..]; if (p.Chosen.Contains(k)) p.Chosen.Remove(k); else if (p.Chosen.Count < 6) p.Chosen.Add(k); }
+            else if (id.StartsWith("slot.") && int.TryParse(id[5..], out var n) && n < p.Chosen.Count) p.Chosen.RemoveAt(n);
+            else if (id == "reset") { p.Chosen.Clear(); p.Chosen.AddRange(Catalog.Standard); }
+            else if (id == "glass") { _side.Dark = !_side.Dark; Catalog.Save(_show, _side.Dark); }
+            else if (id == "done") { p.Dismiss(); Choose([.. p.Chosen]); _s.Play("activate", .5f); }
+            else return false;
+            return true;
+        }
+        if (from.StartsWith("card."))
+        {
+            switch (id)
+            {
+                case "focus.go": if (_side.FocusRun) { _side.FocusLeft = Math.Max(0, _side.FocusAt - _now); _side.FocusRun = false; } else { _side.FocusAt = _now + _side.FocusLeft; _side.FocusRun = true; } return true;
+                case "focus.reset": _side.FocusRun = false; _side.FocusBreak = false; _side.FocusLeft = 25 * 60; return true;
+                case "music.prev" or "music.play" or "music.next": _ = Media(id[6..]); return true;
+                case "open.files": Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true }); return true;
+                case "open.settings": { var exe = Path.Combine(AppContext.BaseDirectory, "AizenSettings.exe"); if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory }); return true; }
+            }
+        }
+        // the dock's System, Storage and Accounts now point at their cards
+        if (_hud && id is "show.vitals" or "show.drives" or "show.links") { var k = id switch { "show.vitals" => "status", "show.drives" => "storage", _ => "accounts" }; if (_show.Contains(k)) { _side.SpotId = k; _side.Spot = _now + 2.5; } else SideAct("dock", "pick"); return true; }
+        return false;
+    }
+    /// <summary>What Windows is playing, from its media controls, or a press on them.</summary>
+    async Task Media(string? press = null)
+    {
+        try
+        {
+            var m = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); var c = m.GetCurrentSession();
+            if (c == null) { Draw(() => _side.Song = null); return; }
+            if (press == "play") await c.TryTogglePlayPauseAsync(); else if (press == "next") await c.TrySkipNextAsync(); else if (press == "prev") await c.TrySkipPreviousAsync();
+            var p = await c.TryGetMediaPropertiesAsync(); var t = c.GetTimelineProperties(); var st = c.GetPlaybackInfo(); var app = c.SourceAppUserModelId ?? "";
+            var player = app.Contains("Spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : app.Contains("chrome", StringComparison.OrdinalIgnoreCase) ? "Chrome" : app.Contains("msedge", StringComparison.OrdinalIgnoreCase) ? "Edge" : app.Contains("ZuneMusic", StringComparison.OrdinalIgnoreCase) ? "Media Player" : app.Contains("firefox", StringComparison.OrdinalIgnoreCase) ? "Firefox" : Path.GetFileNameWithoutExtension(app.Split('!')[0]);
+            string? song = string.IsNullOrWhiteSpace(p.Title) ? null : p.Title; string artist = p.Artist; bool playing = st.PlaybackStatus == Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; double pos = t.Position.TotalSeconds, len = (t.EndTime - t.StartTime).TotalSeconds;
+            Draw(() => { _side.Song = song; _side.Artist = artist; _side.Player = player; _side.Playing = playing; _side.Pos = pos; _side.Len = len; });
+        }
+        catch (Exception e) { Log.Error("media", e); }
+    }
+    /// <summary>The web and planning parts of the cards, from the core, about once a minute while the cockpit is open.</summary>
+    async Task Feeds()
+    {
+        try { var f = await _core.Call("feeds", new { want = _show }, 30_000); var keep = f.Clone(); Draw(() => { _side.Feeds = keep; _side.Got = true; }); }
+        catch (Exception e) { Log.Error("feeds", e); }
+    }
+    /// <summary>Keeps the cards' own readings: the last minute of processor and download, the network's name, the focus timer, and asks for the rest when it is due.</summary>
+    void StepSide()
+    {
+        if (!_hud) return;
+        if (_read.Beat != _side.Beat) { _side.Beat = _read.Beat; _side.Cpu.Add(_read.Cpu); _side.Down.Add((float)_read.Down); if (_side.Cpu.Count > 60) _side.Cpu.RemoveAt(0); if (_side.Down.Count > 60) _side.Down.RemoveAt(0); }
+        if (_side.FocusRun && _now >= _side.FocusAt) { _side.FocusBreak = !_side.FocusBreak; _side.FocusLeft = _side.FocusBreak ? 5 * 60 : 25 * 60; _side.FocusAt = _now + _side.FocusLeft; _s.Play("activate", .6f); }
+        _side.Links = _links; _side.Mic = _mic; _side.VoiceState = _eye.Off ? "Offline" : _eye.State switch { State.Listening => "Listening…", State.Thinking => "Thinking…", State.Speaking => "Speaking", _ => _online ? "Ready" : "Core not running" }; _side.VoiceNote = _wakeOn ? "Say “Aizen”, or just talk" : "Ctrl+Alt+V to talk, Ctrl+Alt+Space to type";
+        if (_online && _now - _side.Asked > 60) { _side.Asked = _now; _ = Feeds(); }
+        if (_show.Contains("music") && _now - _side.MediaAsked > 2) { _side.MediaAsked = _now; _ = Media(); }
+        if (_show.Contains("network") && _side.NetName.Length == 0) { _side.NetName = " "; Task.Run(() => { var n = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(i => i.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && i.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback && i.GetIPProperties().GatewayAddresses.Count > 0).Select(i => i.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : i.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Ethernet ? "Ethernet" : i.Name).FirstOrDefault() ?? "Offline"; Draw(() => _side.NetName = n); }); }
     }
     /// <summary>The window being read while the cockpit is open; the eye moves aside for it.</summary>
     Panel? Reading => _hud ? _panels.LastOrDefault(p => p.Leaving < 0 && !Fixed(p.Id)) : null;
@@ -257,7 +329,7 @@ public sealed partial class App
         if (_hud && (_eye.State != State.Ambient || _eye.Deep && !_held || _panels.Any(p => p.Hover || p.Held))) _hudSince = _now; _eye.Hud = _hud && _now - _hudSince < 30;
         _pit.In.Step(dt); _pit.B = _work.Bottom; _pit.Online = _online; _pit.Mic = _mic; _pit.R = _read; _pit.VoiceState = _wakeOn ? "Say “Jarvis”" : "Microphone closed"; _pit.SettleDense(dt); var (lx, ly) = _eye.Gaze; _pit.Lean = _still ? default : new(lx / .36f, ly / .30f); if (_pit.Dim) _pit.Luma = 0; foreach (var p in _panels) p.Drift = _hud ? _pit.Lean * (p.Id == "dock" ? new Vector2(-5, -3) : Fixed(p.Id) ? new Vector2(-7, -5) : new Vector2(-12, -7)) : default;
         // Every window turns toward the viewer from where it stands, so one the owner moves stays part of the same curve.
-        if (_hud) foreach (var p in _panels) if (p.Id != "dock" && Fixed(p.Id)) { p.Yaw = Math.Clamp((p.X.V + p.W / 2 - _w / 2f) / _w * .80f, -.32f, .32f); p.Pitch = (p.Y.V + p.H / 2 - Bottom * .47f) / Bottom * .42f; }
+        StepSide(); if (_hud) foreach (var p in _panels) if (p is not (Card or Rail or Picker) && p.Id != "dock" && Fixed(p.Id)) { p.Yaw = Math.Clamp((p.X.V + p.W / 2 - _w / 2f) / _w * .80f, -.32f, .32f); p.Pitch = (p.Y.V + p.H / 2 - Bottom * .47f) / Bottom * .42f; }
         if (Of("voice") is VoicePanel v) { v.Open_ = _mic; v.Active = _eye.State is State.Listening or State.Speaking; v.State_ = _eye.State switch { State.Listening => "Listening", State.Thinking => "Thinking", State.Speaking => "Speaking", _ => _online ? "Ready" : "Core not running" }; v.Note = _preview && v.Active ? "Preview, not real sound" : _wakeOn ? "Say “Jarvis”, or press Ctrl+Alt+V" : "Ctrl+Alt+V to talk, " + (_typeKey == "Type" ? "or press Type" : _typeKey + " to type"); }
         var turning = _eye.Hud && !_still; if (Of("cores") is CoresPanel c) c.Turning = turning; if (Of("vitals") is VitalsPanel g) g.Turning = turning; if (Of("drives") is DrivesPanel d) d.Turning = turning;
     }

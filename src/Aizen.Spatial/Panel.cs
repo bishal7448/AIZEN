@@ -20,14 +20,16 @@ public abstract class Panel(Engine e, Words w)
     public abstract void Build(); protected abstract void Paint();
     public bool Step(float dt) { if (Age < 0) return false; Age = Clock != null && Age < Cue.PanelEnd ? Math.Max(Age, (float)Clock()) : Age + dt; if (Still) Age = Math.Max(Age, 5); if (Leaving >= 0) Leaving += dt; _focus.To = Hover || Held ? 1 : 0; _lift.To = Held ? 1 : 0; X.Step(dt); Y.Step(dt); _focus.Step(dt); _dense.Step(dt); _lift.Step(dt); return Moving; }
     public void Dismiss() { if (Leaving < 0) Leaving = Still ? .25f : 0; }
-    public (float X, float Y, float W, float H) Bounds => (X.V, Y.V, W, H);
+    /// <summary>How much larger or smaller than designed the window is drawn, so the side panels fit any screen. Touch is mapped back by it.</summary>
+    public float Zoom = 1;
+    public (float X, float Y, float W, float H) Bounds => (X.V, Y.V, W * Zoom, H * Zoom);
 
     public void Draw()
     {
         if (Age < 0) return; _out = Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .32f); float rail = Mo.Seat(Age, Cue.Lock, Cue.Lock), glass = Mo.Out((Age - Cue.Lock) / (Cue.Glass - Cue.Lock + .12f)) * (Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .24f)), away = 1 - rail; if (Leaving > .16f) away = Mo.Ease((Leaving - .16f) / .18f) * .55f;
         float yaw = Still ? 0 : Yaw * (1 - _focus.V), knock = Still ? 0 : Mo.Knock(Age, Cue.Lock) + .5f * Mo.Knock(Age, Cue.Glass); var c = new Vector2(X.V + W / 2, Y.V + H / 2); var railX = Right ? W : 0; var from = Vector2.Lerp(new(X.V + railX, Y.V + H / 2), Origin, away);
         E.Layer(); E.Alpha = Leaving > .18f ? 1 - Mo.Sat((Leaving - .18f) / .14f) : 1;
-        E.World = Matrix4x4.CreateTranslation(-railX, -H / 2, 0) * Matrix4x4.CreateScale(Mo.Mix(1, .35f, away)) * Matrix4x4.CreateRotationX(away * 1.1f) * Matrix4x4.CreateRotationZ((Right ? 1 : -1) * away * .9f) * Matrix4x4.CreateTranslation(railX - W / 2, 0, 0) * Matrix4x4.CreateRotationX(Still ? 0 : Pitch * (1 - _focus.V)) * Matrix4x4.CreateRotationY(yaw + knock * .012f * (Right ? -1 : 1)) * Matrix4x4.CreateTranslation(from.X - railX + W / 2 + Drift.X * (1 - _focus.V), from.Y + Drift.Y * (1 - _focus.V), away * -260 - _lift.V * 40 + knock * 8);
+        E.World = Matrix4x4.CreateScale(Zoom, Zoom, 1) * Matrix4x4.CreateTranslation(-railX, -H / 2, 0) * Matrix4x4.CreateScale(Mo.Mix(1, .35f, away)) * Matrix4x4.CreateRotationX(away * 1.1f) * Matrix4x4.CreateRotationZ((Right ? 1 : -1) * away * .9f) * Matrix4x4.CreateTranslation(railX - W / 2, 0, 0) * Matrix4x4.CreateRotationX(Still ? 0 : Pitch * (1 - _focus.V)) * Matrix4x4.CreateRotationY(yaw + knock * .012f * (Right ? -1 : 1)) * Matrix4x4.CreateTranslation(from.X - railX + W / 2 + Drift.X * (1 - _focus.V), from.Y + Drift.Y * (1 - _focus.V), away * -260 - _lift.V * 40 + knock * 8);
         if (Framed)
         {
             if (glass > 0) E.Quad(Fx.Glass, 0, 0, W, H, Tone.Ice, new(glass, Right ? 1 : 0, _dense.V + .08f * _focus.V, 26), new(W, H, Thin, Mo.Sat(1.4f - (Age - Cue.Lock) / .5f)));

@@ -13,7 +13,7 @@ namespace Aizen.Spatial;
 
 [StructLayout(LayoutKind.Sequential)] public struct Vtx(Vector3 p, Vector3 n, Vector2 t) { public Vector3 P = p, N = n; public Vector2 T = t; }
 public sealed class Mesh(ID3D11Buffer b, int n) : IDisposable { public ID3D11Buffer Buffer => b; public int Count => n; public void Dispose() => b.Dispose(); }
-public enum Fx { Metal, Glass, Text, Image, Line, Arc, Glow, Disc, Iris, Flare, Voice, Shade, Meter, Holo, Visor, Wall }
+public enum Fx { Metal, Glass, Text, Image, Line, Arc, Glow, Disc, Iris, Flare, Voice, Shade, Meter, Holo, Visor, Wall, Card }
 
 /// <summary>
 /// The renderer. One transparent full-screen surface holds real 3D geometry; whatever isn't drawn is simply the desktop.

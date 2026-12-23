@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.1.0, December 2026
+
+- Glass side panels: rounded, frosted cards. Pick six of 19 (system status, cores, storage, today, voice, accounts, greeting, weather, markets, crypto, headlines, network, battery, now playing, focus timer, tasks, this week, coming up, shortcuts) from the grid button on the rail at the left. The choice is kept in `panels.json` in the data folder.
+- Weather, markets, crypto and headlines come from Open-Meteo, Yahoo Finance's public charts, CoinGecko and any RSS feed, with no key. Set the city, symbols, coins and feed in Settings under "Side panels".
+- The panels are sized to the screen, from a small laptop to 4K, and keep clear of the eyes where there is room.
+- The wallpaper eyes: a crystal iris recoloured from the picture's own, rays, data rings, a notched frame with small instruments, and a readout for each identity.
+- The wallpaper eyes stay centred on the pupils on any screen size and with any of Windows' wallpaper fits; each pupil is found in the picture itself when AIZEN starts.
+
 ## 1.0.0, December 2026
 
 AIZEN, its own project.

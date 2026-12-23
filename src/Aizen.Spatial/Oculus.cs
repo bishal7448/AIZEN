@@ -141,44 +141,111 @@ public sealed class Oculus(Engine e)
 
     /// <summary>Set while the cockpit is open and the desktop shows the owner's eye picture: AIZEN then lives in one of its eyes and EREN in the other.</summary>
     public Paper? Wall; public float LitA { get; private set; } = 1; public float LitE { get; private set; } = .4f;
+    /// <summary>Where each wall eye's frame opens (turns, clockwise from up), worked out from where the eye sits, for the readouts drawn by the app.</summary>
+    public (float F0, float F1, float Tight) Frame(int i) => i == 0 ? _fa : _fb;
+    (float, float, float) _fa, _fb;
 
     void OnWall(Paper w)
     {
         e.Layer(); float g = _grey.V, br = .5f - .5f * MathF.Cos(_breath * MathF.Tau), pulse = Level * _voice.V, tg = 1 - .06f * _tight.V, eren = Red; if (Still) br = .5f + (br - .5f) * .6f;
-        LitA = Mo.Mix(1, .4f, eren); LitE = Mo.Mix(.4f, 1, eren); float lit = _ign.V * (1 - .45f * g), flash = _rip >= 0 ? .7f * (1 - _rip / .6f) : 0, pupil = _pupil.V / .36f;
+        LitA = Mo.Mix(1, .4f, eren); LitE = Mo.Mix(.4f, 1, eren); float lit = _ign.V * (1 - .45f * g), sweep = _rip >= 0 ? MathF.Max(.001f, _rip / .6f) : 0;
+        float code = Off ? 0 : State switch { State.Listening => 1, State.Thinking => 2, State.Speaking => 3, _ => 0 };
         Vector4 Grey(Vector4 c) => Vector4.Lerp(c, new(.56f, .60f, .66f, c.W), g);
         void Seg(float x0, float y0, float x1, float y1, float th, Vector4 c) { float dx = x1 - x0, dy = y1 - y0, len = MathF.Sqrt(dx * dx + dy * dy), h = th + 14; e.Put(Fx.Line, e.Shape("line", Unit), Matrix4x4.CreateScale(len, h, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(dy, dx)) * Matrix4x4.CreateTranslation(x0, y0, -12), c, new(1, .25f, 0, 0), new(len, h, th, 0)); }
         void Ring(float x, float y, float rad, float wd, Vector4 c) { if (c.W < .003f) return; float q = (rad + wd + 12) * 2; e.Put(Fx.Arc, e.Shape("unit", () => [new(new(-.5f, -.5f, 0), -Vector3.UnitZ, new(0, 0)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(.5f, .5f, 0), -Vector3.UnitZ, new(1, 1))]), Matrix4x4.CreateScale(q, q, 1) * Matrix4x4.CreateTranslation(x, y, -6), c, new(rad, wd, 0, 1), new(q, .45f, 0, 0), default); }
-        // A dotted thread from one eye to the other; while one thinks or speaks, light runs along it.
-        { var (ax, ay, ar) = (w.A.X, w.A.Y, w.A.Z); var (bx, by, bz) = (w.B.X, w.B.Y, w.B.Z); float dx = bx - ax, dy = by - ay, L = MathF.Sqrt(dx * dx + dy * dy), ux = dx / L, uy = dy / L, s0 = ar * 2.1f, s1 = L - bz * 2.1f;
-          var tc = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, .5f)).Al(.35f * lit); for (float u = s0; u < s1; u += 9) Seg(ax + ux * u, ay + uy * u, ax + ux * (u + 2.5f), ay + uy * (u + 2.5f), 1.2f, tc);
-          if (!Still && !Off && (State is State.Thinking or State.Speaking || Deep)) for (int j = 0; j < 3; j++) { float u = (_drift * .7f + j / 3f) % 1, d = s0 + (s1 - s0) * (eren > .5f ? 1 - u : u), px = ax + ux * d, py = ay + uy * d, pr = 2.6f; e.Quad(Fx.Disc, px - pr - 2, py - pr - 2, pr * 2 + 4, pr * 2 + 4, Tone.Ice.Al(MathF.Sin(u * MathF.PI) * .9f), new(pr, 0, 0, 0), new(pr * 2 + 4, 0, 0, 0), z: 2); } }
-        foreach (var (id, at, pf, k) in new[] { (0f, w.A, w.PA, LitA), (1f, w.B, w.PB, LitE) })
+        // The frames open away from the nearer side edge of the screen, where the side panels are.
+        (float, float, float) Opens(Vector3 at) => at.X < e.W / 2f ? (.083f, .656f, tg) : (.528f, .078f, tg); _fa = Opens(w.A); _fb = Opens(w.B);
+        // A dotted thread from one eye to the other; while one thinks or speaks, light runs along it, from the thinker to the speaker.
+        { var (ax, ay, ar) = (w.A.X, w.A.Y, w.A.Z); var (bx, by, bz) = (w.B.X, w.B.Y, w.B.Z); float dx = bx - ax, dy = by - ay, L = MathF.Sqrt(dx * dx + dy * dy), ux = dx / L, uy = dy / L, s0 = ar * 2.4f, s1 = L - bz * 2.4f;
+          var tc = Grey(new Vector4(.70f, .78f, .94f, 1)).Al(.30f * lit); for (float u = s0; u < s1; u += 9) Seg(ax + ux * u, ay + uy * u, ax + ux * (u + 2.5f), ay + uy * (u + 2.5f), 1.1f, tc);
+          if (!Still && !Off && (State is State.Thinking or State.Speaking || Deep)) for (int j = 0; j < 4; j++) { float u = (_drift * .6f + j / 4f) % 1, d = s0 + (s1 - s0) * (eren > .5f ? 1 - u : u), px = ax + ux * d, py = ay + uy * d; Seg(px - ux * 3, py - uy * 3, px + ux * 3, py + uy * 3, 2.4f, Tone.Ice.Al(MathF.Sin(u * MathF.PI) * .9f)); } }
+        foreach (var (id, at, pf, k, f) in new[] { (0f, w.A, w.PA, LitA, _fa), (1f, w.B, w.PB, LitE, _fb) })
         {
-            float x = at.X, y = at.Y, r = at.Z, E = 1.62f; var tone = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, id)).Al(k); var pale = Grey(Vector4.Lerp(Tone.Ink, Tone.Lilac, id)).Al(k);
-            e.Quad(Fx.Glow, x - r * 2.4f, y - r * 2.4f, r * 4.8f, r * 4.8f, tone.Al((.08f + .10f * br) * lit + .20f * pulse * k));
-            if (flash > .004f && k > .5f) e.Quad(Fx.Glow, x - r * 3.4f, y - r * 3.4f, r * 6.8f, r * 6.8f, tone.Al(flash * .45f));
-            e.Quad(Fx.Wall, x - r * E, y - r * E, r * E * 2, r * E * 2, Vector4.One, new(lit, pf * pupil * Mo.Mix(1, .9f, id), id, k > .6f ? pulse : pulse * .3f), new(_drift, flash, 1, br), new(g, _tight.V, k, _spin), tex: w.View);
-            // a faint field of points drifting round the eye
-            for (int j = 0; j < 30; j++) { float h1 = Hash(j * 3.1f + 1 + id * 9), h2 = Hash(j * 7.7f + 2 + id * 9), h3 = Hash(j * 1.3f + 5 + id * 9), ang = h1 * MathF.Tau + _drift * (h3 - .5f) * .16f * (1 + .6f * id), rad = r * (1.66f + .8f * h2), pr = .8f + 1.2f * h3;
-                e.Quad(Fx.Disc, x + MathF.Sin(ang) * rad - pr - 2, y - MathF.Cos(ang) * rad - pr - 2, pr * 2 + 4, pr * 2 + 4, pale.Al((.18f + .35f * h2) * (.7f + .3f * br) * lit), new(pr, 0, 0, 0), new(pr * 2 + 4, 0, 0, 0), z: 4); }
-            // four thin corner brackets, as on a sight
-            float B = r * 1.68f * tg, A = r * .34f; var bc = pale.Al(.85f * lit); foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) }) { Seg(x + sx * B, y + sy * B, x + sx * (B - A), y + sy * B, 1.4f, bc); Seg(x + sx * B, y + sy * B, x + sx * B, y + sy * (B - A), 1.4f, bc); }
+            float x = at.X, y = at.Y, r = at.Z, E = 2.5f; var tone = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, id)).Al(k); var pale = Grey(Vector4.Lerp(Tone.Ink, Tone.Lilac, id)).Al(k);
+            e.Quad(Fx.Glow, x - r * 2.2f, y - r * 2.2f, r * 4.4f, r * 4.4f, tone.Al((.07f + .08f * br) * lit + .22f * pulse * k));
+            e.Quad(Fx.Wall, x - r * E, y - r * E, r * E * 2, r * E * 2, new(f.Item1, f.Item2, code, 1), new(lit, pf, id, k > .6f ? pulse : pulse * .3f), new(_drift, sweep, 1, br), new(g, _tight.V, k, _spin), tex: w.View);
             // waking: three rings run outward and fade in about 600 ms
-            if (_rip >= 0 && k > .5f) for (int j = 0; j < 3; j++) { var u = (_rip - j * .07f) / .46f; if (u is > 0 and < 1) Ring(x, y, r * (1.15f + 1.1f * Mo.Out(u)), 2.8f * (1 - u) + .5f, Vector4.Lerp(tone, pale, .4f).Al((1 - u) * (1 - u) * .95f)); }
-            if (_voice.V > .01f && k > .6f) { float sz = r * 4.6f; e.Quad(Fx.Voice, x - sz / 2, y - sz / 2, sz, sz, Tone.Ice, new(r * 1.62f, r * .62f, Mine ? 0 : 1, _voice.V), new(sz, 0, 0, 0), z: 8); }
+            if (_rip >= 0 && k > .5f) for (int j = 0; j < 3; j++) { var u = (_rip - j * .07f) / .46f; if (u is > 0 and < 1) Ring(x, y, r * (1.1f + 1.2f * Mo.Out(u)), 3f * (1 - u) + .5f, Vector4.Lerp(tone, pale, .4f).Al((1 - u) * (1 - u) * .95f)); }
+            if (_voice.V > .01f && k > .6f) { float sz = r * 5.2f; e.Quad(Fx.Voice, x - sz / 2, y - sz / 2, sz, sz, Tone.Ice, new(r * 1.98f, r * .32f, Mine ? 0 : 1, _voice.V), new(sz, 0, 0, 0), z: 8); }
         }
     }
 }
 
-/// <summary>The owner's eye picture: where its two eyes sit on this screen, and the picture itself, laid out as Windows' "Fill" lays it out.</summary>
+/// <summary>The owner's eye picture: where its two eyes sit on this screen, and the picture itself, laid out as Windows lays out the desktop.</summary>
 public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, float PA, float PB)
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint n, System.Text.StringBuilder s, uint f);
     /// <summary>The desktop's own picture, as Windows reports it.</summary>
     public static string Desktop() { var s = new System.Text.StringBuilder(520); return SystemParametersInfoW(0x73, 520, s, 0) ? s.ToString() : ""; }
-    /// <summary>wallpaper.json, in the data folder's "wallpaper" or beside the program's folder: the picture's name, its size in pixels, and each eye's centre,
-    /// radius and pupil (as a share of the radius). Null when there is none, or when the desktop shows some other picture (unless <paramref name="any"/>).</summary>
+
+    /// <summary>How Windows places a picture of iw by ih on a w by h screen, from the owner's own "Choose a fit": scale across and down, and where its corner lands.</summary>
+    public static (float Kx, float Ky, float Ox, float Oy) Fit(float iw, float ih, float w, float h)
+    {
+        string style = "10", tile = "0"; try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"); style = k?.GetValue("WallpaperStyle") as string ?? "10"; tile = k?.GetValue("TileWallpaper") as string ?? "0"; } catch (System.Security.SecurityException) { }
+        float fill = MathF.Max(w / iw, h / ih), fit = MathF.Min(w / iw, h / ih);
+        return (style, tile) switch
+        {
+            ("6", _) => (fit, fit, (w - iw * fit) / 2, (h - ih * fit) / 2),          // Fit
+            ("2", _) => (w / iw, h / ih, 0, 0),                                     // Stretch
+            ("0", "1") => (1, 1, 0, 0),                                             // Tile: the first tile is the one at the corner
+            ("0", _) => (1, 1, (w - iw) / 2, (h - ih) / 2),                         // Centre
+            _ => (fill, fill, (w - iw * fill) / 2, (h - ih * fill) / 2),            // Fill, and Span on one screen
+        };
+    }
+
+    /// <summary>Moves each given eye centre onto the darkest round spot the size of its pupil nearby, so a rough wallpaper.json still lines up exactly.</summary>
+    static unsafe (float X, float Y)[] Snap(string pic, (float X, float Y, float R, float P)[] eyes)
+    {
+        var done = eyes.Select(q => (q.X, q.Y)).ToArray();
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory(); using var dec = wic.CreateDecoderFromFileName(pic); using var frame = dec.GetFrame(0); frame.GetSize(out uint iw, out uint ih);
+            const int S = 2; uint w = Math.Max(1, iw / S), h = Math.Max(1, ih / S); using var sc = wic.CreateBitmapScaler(); sc.Initialize(frame, w, h, Vortice.WIC.BitmapInterpolationMode.Fant);
+            using var cv = wic.CreateFormatConverter(); cv.Initialize(sc, Vortice.WIC.PixelFormat.Format32bppBGRA, Vortice.WIC.BitmapDitherType.None, null, 0, Vortice.WIC.BitmapPaletteType.Custom);
+            var px = new byte[w * h * 4]; fixed (byte* b = px) cv.CopyPixels(new Vortice.Mathematics.RectI(0, 0, (int)w, (int)h), w * 4, (uint)px.Length, (nint)b);
+            var sum = new double[(w + 1) * (h + 1)]; for (int y = 0; y < h; y++) { double row = 0; for (int x = 0; x < w; x++) { int o = (int)((y * w + x) * 4); row += px[o] * .11 + px[o + 1] * .59 + px[o + 2] * .30; sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row; } }
+            double Box(int cx, int cy, int r) { int x0 = Math.Clamp(cx - r, 0, (int)w), x1 = Math.Clamp(cx + r + 1, 0, (int)w), y0 = Math.Clamp(cy - r, 0, (int)h), y1 = Math.Clamp(cy + r + 1, 0, (int)h); var n = (x1 - x0) * (y1 - y0); return n <= 0 ? 255 : (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]) / n; }
+            for (int i = 0; i < eyes.Length; i++)
+            {
+                var (ex, ey, er, ep) = eyes[i]; int cx = (int)(ex / S), cy = (int)(ey / S), half = Math.Max(2, (int)(er * ep / S * .6f)), reach = Math.Max(3, (int)(er / S * .3f));
+                (double V, int X, int Y) best = (double.MaxValue, cx, cy); for (int y = cy - reach; y <= cy + reach; y++) for (int x = cx - reach; x <= cx + reach; x++) { var v = Box(x, y, half); if (v < best.V) best = (v, x, y); }
+                var around = (Box(best.X, best.Y, half * 3) * 49 - best.V * 9) / 40;   // the ring round the spot
+                if (around - best.V <= 25) continue;   // no clear pupil: keep what the file says
+                // then fit a circle to the pupil's edge: along rays from the centre, the first pixel clearly lighter than the inside
+                double Lum(double lx, double ly) { int x = Math.Clamp((int)lx, 0, (int)w - 1), y = Math.Clamp((int)ly, 0, (int)h - 1), o = (y * (int)w + x) * 4; return px[o] * .11 + px[o + 1] * .59 + px[o + 2] * .30; }
+                double fx = best.X + .5, fy_ = best.Y + .5, fr = 0; int reachE = half * 4;
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    var pts = new List<(double X, double Y)>(); for (int j = 0; j < 120; j++)
+                    {
+                        double an = j * Math.Tau / 120, ca = Math.Cos(an), sa = Math.Sin(an); var inner = new List<double>(); for (double q = 0; q < half * .8; q += .5) inner.Add(Lum(fx + ca * q, fy_ + sa * q)); inner.Sort(); var bar = inner[inner.Count / 2] + 45;
+                        for (double q = 1; q < reachE; q += .5) if (Lum(fx + ca * q, fy_ + sa * q) > bar) { pts.Add((fx + ca * q, fy_ + sa * q)); break; }
+                    }
+                    for (int trim = 0; trim < 2 && pts.Count >= 12; trim++)
+                    {
+                        // least squares: x^2 + y^2 = 2ax + 2by + c
+                        double sxx = 0, sxy = 0, syy = 0, sx1 = 0, sy1 = 0, n = pts.Count, sxz = 0, syz = 0, sz = 0;
+                        foreach (var (X, Y) in pts) { double z = X * X + Y * Y; sxx += X * X; sxy += X * Y; syy += Y * Y; sx1 += X; sy1 += Y; sxz += X * z; syz += Y * z; sz += z; }
+                        var m = new[,] { { 2 * sxx, 2 * sxy, sx1 }, { 2 * sxy, 2 * syy, sy1 }, { 2 * sx1, 2 * sy1, n } }; var v = new[] { sxz, syz, sz };
+                        double D(double[,] k) => k[0, 0] * (k[1, 1] * k[2, 2] - k[1, 2] * k[2, 1]) - k[0, 1] * (k[1, 0] * k[2, 2] - k[1, 2] * k[2, 0]) + k[0, 2] * (k[1, 0] * k[2, 1] - k[1, 1] * k[2, 0]);
+                        double det = D(m); if (Math.Abs(det) < 1e-9) break; double[] sol = new double[3]; for (int c = 0; c < 3; c++) { var k = (double[,])m.Clone(); for (int r = 0; r < 3; r++) k[r, c] = v[r]; sol[c] = D(k) / det; }
+                        fx = sol[0]; fy_ = sol[1]; fr = Math.Sqrt(Math.Max(0, sol[2] + fx * fx + fy_ * fy_));
+                        var res = pts.Select(p => Math.Abs(Math.Sqrt((p.X - fx) * (p.X - fx) + (p.Y - fy_) * (p.Y - fy_)) - fr)).OrderBy(e => e).ToList(); var keep = res[(int)(res.Count * .7)];
+                        pts = pts.Where(p => Math.Abs(Math.Sqrt((p.X - fx) * (p.X - fx) + (p.Y - fy_) * (p.Y - fy_)) - fr) <= keep).ToList();
+                    }
+                }
+                // trust the fit only when it found a round pupil about the size the file says
+                if (fr > half * .8 && fr < half * 4 && Math.Abs(fx - (best.X + .5)) < half * 2 && Math.Abs(fy_ - (best.Y + .5)) < half * 2) done[i] = ((float)fx * S, (float)fy_ * S);
+                else done[i] = (best.X * S + S / 2f, best.Y * S + S / 2f);
+            }
+        }
+        catch (Exception x) { Log.Error("wallpaper snap", x); }
+        return done;
+    }
+
+    /// <summary>wallpaper.json, in the data folder's "wallpaper" or beside the program's folder: the picture's name, its size in pixels, and for each eye
+    /// the centre of its pupil, the radius that clears its whole iris, and its pupil (as a share of that radius). Null when there is none, or when the
+    /// desktop shows some other picture (unless <paramref name="any"/>). Works for any screen size and any of Windows' fits.</summary>
     public static Paper? Find(Words t, int w, int h, bool any)
     {
         foreach (var dir in new[] { Path.Combine(Paths.Data, "wallpaper"), Path.Combine(AppContext.BaseDirectory, "..", "wallpaper") })
@@ -188,9 +255,11 @@ public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, 
             {
                 using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(json)); var r = d.RootElement; var pic = Path.GetFullPath(Path.Combine(dir, r.GetProperty("image").GetString()!));
                 if (!File.Exists(pic) || !any && !string.Equals(Path.GetFullPath(Desktop() is { Length: > 0 } s ? s : "."), pic, StringComparison.OrdinalIgnoreCase)) continue;
-                float iw = r.GetProperty("width").GetSingle(), ih = r.GetProperty("height").GetSingle(), k = MathF.Max(w / iw, h / ih), ox = (w - iw * k) / 2, oy = (h - ih * k) / 2; var eyes = r.GetProperty("eyes");
-                Vector3 At(int i) => new(ox + eyes[i].GetProperty("x").GetSingle() * k, oy + eyes[i].GetProperty("y").GetSingle() * k, eyes[i].GetProperty("r").GetSingle() * k);
-                if (t.Picture(pic, w / 2, h / 2, .5f) is not { } view) continue; return new(view, At(0), At(1), eyes[0].GetProperty("pupil").GetSingle(), eyes[1].GetProperty("pupil").GetSingle());
+                float iw = r.GetProperty("width").GetSingle(), ih = r.GetProperty("height").GetSingle(); var eyes = r.GetProperty("eyes");
+                var raw = Enumerable.Range(0, 2).Select(i => (eyes[i].GetProperty("x").GetSingle(), eyes[i].GetProperty("y").GetSingle(), eyes[i].GetProperty("r").GetSingle(), eyes[i].GetProperty("pupil").GetSingle())).ToArray();
+                var at = Snap(pic, raw); var (kx, ky, ox, oy) = Fit(iw, ih, w, h); float kr = MathF.Sqrt(kx * ky);
+                Vector3 On(int i) => new(ox + at[i].X * kx, oy + at[i].Y * ky, raw[i].Item3 * kr);
+                if (t.Desktop(pic, w, h, ox, oy, iw * kx, ih * ky) is not { } view) continue; return new(view, On(0), On(1), raw[0].Item4, raw[1].Item4);
             }
             catch (Exception x) { Log.Error("wallpaper", x); }
         }

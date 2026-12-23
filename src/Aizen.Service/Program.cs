@@ -65,6 +65,7 @@ public sealed class Host : IDisposable
             k.Local.Reload(); k.Voice?.Release(); k.Settings.Set("models.folder", f, Origin.Owner); Paths.Models = f; return Task.FromResult<object?>(k.Parts.Report());
         });
         k.Parts.Finished += id => { if (id.StartsWith("mind.")) { k.Settings.Set("mind.size", id[5..], Origin.Owner); k.Local.Reload(); } k.Show(new("notice", [new Notice(Parts.Standard.First(p => p.Id == id).Name + " is ready.")], null, 8)); };
+        var feeds = new PanelFeeds(k); k.On("feeds", async a => await feeds.Get(a.TryGetProperty("want", out var w) && w.ValueKind == System.Text.Json.JsonValueKind.Array ? w.EnumerateArray().Select(x => x.GetString() ?? "") : [], _stop.Token));
         k.On("audio", async _ => await Aizen.Voice.Devices.List());
         k.Connectors ??= new(k);
         k.On("connectors", _ => Task.FromResult<object?>(k.Connectors.Report())); k.On("connectors.sync", async _ => { await k.Connectors.SyncAll(true, _stop.Token); return k.Connectors.Report(); });
