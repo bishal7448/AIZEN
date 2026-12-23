@@ -1,0 +1,199 @@
+using System.Numerics;
+using Aizen.Core;
+using Aizen.Shell;
+using Vortice.Direct3D11;
+
+namespace Aizen.Spatial;
+
+public enum State { Ambient, Listening, Thinking, Speaking }
+
+/// <summary>
+/// The eye, in two identities drawn for this project: AIZEN, blue, calm and slow, and EREN, violet, sharper and quicker. EREN takes over only
+/// while long reasoning is really running or while the owner has asked for it. When AIZEN called it in, the two stand side by side and the one
+/// doing the talking or the thinking is lit. It is small while you work and turns to you when you speak. It never decides any of that itself.
+/// </summary>
+public sealed class Oculus(Engine e)
+{
+    static readonly (float A, float B)[] Parts = [(-20, 88), (100, 172), (184, 328)]; static readonly float[] DeepTurn = [38, -318, 41];
+    public Spring X = new(0, 7.5f, .92f), Y = new(0, 7.5f, .92f), R = new(26, 8.5f, .9f); Spring _pupil = new(.36f, 13, .7f), _voice = new(0, 10, .9f), _ign = new(0, 9, 1), _work = new(0, 5, 1), _look = new(0, 5, .9f), _lookY = new(0, 5, .9f);
+    Spring _grey = new(0, 5, 1), _duo = new(0, 6, .92f), _lead = new(1, 7, 1), _tight = new(0, 9, .9f);
+    public State State { get; private set; } = State.Ambient; public bool Deep { get; private set; } public bool Built { get; private set; } public bool Still, Parked;   // Parked: nothing is happening, so the changed eye holds still too
+    float _boot = -1, _deep = -1, _relax = -1, _turn, _run, _spin, _breath, _drift, _rip = -1; public float Level; public bool Mine;   // Mine: the level is the assistant's voice rather than the owner's
+    /// <summary>Off: the core isn't connected, so the eye is grey and still. Duo: a change now brings EREN in beside AIZEN rather than in its place.</summary>
+    public bool Off, Duo;
+    /// <summary>Only the idle breath needs new frames, so they may come slower.</summary>
+    public bool Breathing => !Off && !Parked;
+    /// <summary>Set by whoever plays the sound; motion takes its time from what has been heard.</summary>
+    public Func<double>? BootClock, DeepClock; public event Action<string>? Reached; readonly HashSet<string> _sent = [];
+    void Fire(string s) { if (_sent.Add(s)) Reached?.Invoke(s); }
+    void Ripple() { if (!Still && !Off) _rip = 0; }
+
+    public void Boot(Func<double>? clock) { BootClock = clock; _boot = 0; Built = false; Deep = false; _deep = _relax = -1; _sent.Clear(); _ign.Jump(0); if (Still) { _boot = -1; Built = true; _ign.Jump(1); Fire("ignite"); Fire("travel"); Fire("ready"); } }
+    public void Skip() { if (_boot >= 0) { _boot = -1; Built = true; _ign.Jump(1); Fire("ignite"); Fire("travel"); Fire("ready"); } }
+    public void Set(State s) { if (s != State.Ambient && State == State.Ambient) Ripple(); State = s; _pupil.To = s switch { State.Listening => .44f, State.Thinking => .28f, State.Speaking => .34f, _ => .36f }; _voice.To = s is State.Listening or State.Speaking ? 1 : 0; _work.To = s == State.Thinking ? 1 : 0; Mine = s == State.Speaking; _lead.To = s is State.Listening or State.Speaking ? 0 : 1; _tight.To = s == State.Listening ? 1 : 0; }
+    public void Deepen(Func<double>? clock) { if (Deep) return; Skip(); Deep = true; DeepClock = clock; _deep = Still ? Cue.DeepEnd : 0; _relax = -1; _sent.Remove("deep"); _sent.Remove("set"); Ripple(); }
+    public void Relax() { if (!Deep) return; Deep = false; _deep = -1; _relax = Still ? Cue.RelaxEnd : 0; }
+    public bool Hud; public void Look(float x, float y) { _look.To = Math.Clamp(x, -1, 1); _lookY.To = Math.Clamp(y, -1, 1); }
+    public bool Booting => _boot >= 0; public bool Changing => Deep && _deep < Cue.DeepEnd; public float Flash { get; private set; } public float Red { get; private set; }
+    /// <summary>The name of the identity in front, for every place the screen names the assistant.</summary>
+    public string Name => e.Crimson > .5f ? "EREN" : "AIZEN";
+
+    /// <returns>True while anything here is still moving. The idle breath alone is reported by <see cref="Breathing"/> instead.</returns>
+    public bool Step(float dt)
+    {
+        X.Step(dt); Y.Step(dt); R.Step(dt); _pupil.Step(dt); _voice.Step(dt); _ign.Step(dt); _work.Step(dt); _look.Step(dt); _lookY.Step(dt);
+        _grey.To = Off ? 1 : 0; _duo.To = Deep && Duo ? 1 : 0; _grey.Step(dt); _duo.Step(dt); _lead.Step(dt); _tight.Step(dt);
+        if (_boot >= 0) { _boot = (float)(BootClock?.Invoke() ?? _boot + dt); if (_boot >= Cue.Ignite) { _ign.To = 1; Fire("ignite"); } if (_boot >= Cue.Travel) Fire("travel"); if (_boot >= Cue.Dock) { _boot = -1; Built = true; Fire("ready"); } }
+        if (_deep >= 0) { _deep = (float)(DeepClock?.Invoke() ?? _deep + dt); if (_deep >= Cue.Peak) Fire("deep"); if (_deep >= Cue.DeepEnd) { _deep = Cue.DeepEnd; DeepClock = null; Fire("set"); } }
+        if (_relax >= 0 && (_relax += dt) > Cue.RelaxEnd) _relax = -1;
+        var live = !Off && (State != State.Ambient || Deep && !Parked || Hud); if (!Still && live) { _turn += dt * (Deep ? .16f : .05f + .25f * _work.V); _run += dt * (.35f + .25f * _work.V); }
+        // AIZEN breathes once in four seconds and its arcs go round in twenty-four; EREN is quicker. Thinking spins the arcs 2.5 times as fast.
+        var eren = Red * (1 - _duo.V); if (!Off) { _breath = (_breath + dt / Mo.Mix(4f, 2.8f, eren)) % 1; if (!Still) { _spin = (_spin + dt * MathF.Tau / 24 * (State == State.Thinking ? 2.5f : 1) * (1 + .6f * eren)) % (5 * MathF.Tau); _drift += dt; } }
+        if (_rip >= 0 && (_rip += dt) > .6f) _rip = -1;
+        return _boot >= 0 || Changing || _relax >= 0 || _rip >= 0 || live || !(X.Still && Y.Still && R.Still && _pupil.Still && _voice.Still && _ign.Still && _work.Still && _look.Still && _lookY.Still && _grey.Still && _duo.Still && _lead.Still && _tight.Still);
+    }
+
+    public (float X, float Y) Gaze => (_look.V * .36f, _lookY.V * .30f); public float Turn => _turn;
+    static Vtx[] Unit() => [new(new(0, -.5f, 0), -Vector3.UnitZ, new(0, 0)), new(new(1, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(0, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(0, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(1, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(1, .5f, 0), -Vector3.UnitZ, new(1, 1))];
+    static float Hash(float x) { var v = MathF.Sin(x * 12.9898f) * 43758.547f; return v - MathF.Floor(v); }
+
+    public void Draw()
+    {
+        if (_boot >= 0 && _boot < .02f) return;
+        float back = _relax < 0 ? 0 : 1 - Mo.Ease(_relax / Cue.RelaxLock), flood = _deep >= 0 ? Mo.Sat((_deep - Cue.Unlock) / .62f) : Mo.Sat(back * 1.6f), duo = _duo.V;
+        e.Sweep = 9; e.Crimson = Red = flood * Mo.Mix(1, _lead.V, duo);
+        if (Wall is { } w) { OnWall(w); return; }
+        if (duo < .005f) { One(flood, 1, true, back); return; }
+        // Side by side: AIZEN on the left, EREN on the right. The one speaking or thinking is lit; the other dims to 40 %.
+        var keep = e.World; var ka = e.Alpha; float sc = 1 - .50f * duo, off = R.V * .80f * duo;
+        Matrix4x4 At(float dx) => Matrix4x4.CreateTranslation(-X.V, -Y.V, 0) * Matrix4x4.CreateScale(sc) * Matrix4x4.CreateTranslation(X.V + dx, Y.V, 0) * keep;
+        e.World = At(-off); One(0, Mo.Mix(1, .4f, _lead.V * flood), false, 0);
+        e.World = At(off); e.Alpha = ka * Mo.Sat(flood * 1.5f); One(1, Mo.Mix(.4f, 1, _lead.V), true, back);
+        e.World = keep; e.Alpha = ka;
+    }
+
+    /// <param name="id">0 AIZEN, 1 EREN.</param><param name="k">How strongly it is lit.</param><param name="deep">Whether the change itself is drawn on this eye.</param>
+    void One(float id, float k, bool deep, float back)
+    {
+        float r = R.V, t = _boot, d = deep ? _deep : -1; if (!deep) back = 0; bool boot = t >= 0, small = r < 40; float s = r / 100;
+        // Where the change has got to. Going back is the same path, faster.
+        float open = d >= 0 ? Mo.Out((d - Cue.Unlock) / .5f) : back, run = Mo.Sat((d - Cue.Spin) / (Cue.Peak - Cue.Spin)), turn = d >= 0 ? 2 * MathF.Pow(run, 2.2f) : 1 - back;
+        float flash = d >= Cue.Peak ? MathF.Exp(-(d - Cue.Peak) / .22f) : d > Cue.Spin ? .30f * run * run : 0; if (d >= 0) foreach (var c in Cue.DeepCage) if (d > c) flash = MathF.Max(flash, .28f * MathF.Exp(-(d - c) / .10f)); if (boot && t >= Cue.Ignite) flash = MathF.Max(flash, MathF.Exp(-(t - Cue.Ignite) / .16f)); if (deep) Flash = flash;
+        float knock = 0; if (boot) foreach (var (c, i) in Cue.Cage.Concat(Cue.Gimbal).Append(Cue.Lens).Select((c, i) => (c, i))) knock += Mo.Knock(t, c) * (i % 2 == 0 ? 1 : -1);
+        if (d >= 0) { foreach (var c in Cue.DeepCage.Append(Cue.Unlock)) knock += Mo.Knock(d, c) * .7f; knock += Mo.Knock(d, Cue.Peak) * 1.8f; } if (_relax >= 0 && deep) knock += Mo.Knock(_relax, Cue.RelaxLock); if (Still) knock = 0;
+
+        float g = _grey.V, br = .5f - .5f * MathF.Cos(_breath * MathF.Tau), pulse = Level * _voice.V, tg = 1 - .05f * _tight.V; if (Still) br = .5f + (br - .5f) * .6f;
+        Vector4 Grey(Vector4 c) => Vector4.Lerp(c, new(.56f, .60f, .66f, c.W), g);
+        var tone = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, id)).Al(k); var pale = Grey(Vector4.Lerp(Tone.Ink, Tone.Lilac, id)).Al(k);
+        var sway = Still ? 0 : MathF.Sin(_turn * 2.2f) * .07f * (State != State.Ambient || Deep ? 1 : 0);
+        float gx = _look.V * .36f + sway * .5f, gy = _lookY.V * .30f; var pose = Matrix4x4.CreateScale(s) * Matrix4x4.CreateRotationY(-gx * .85f + knock * .05f) * Matrix4x4.CreateRotationX(gy * .85f + knock * .035f) * Matrix4x4.CreateTranslation(X.V + knock * 1.2f * s * 2, Y.V, knock * 14 * s);
+        e.Layer(); float lit = _ign.V * (1 - .45f * g), presence = boot ? Mo.Sat(t / .35f) : 1;
+        // Something for light to sit against when the desktop behind is white: deep navy for AIZEN, deep violet for EREN.
+        e.Quad(Fx.Disc, X.V - r * 2.1f, Y.V - r * 2.1f, r * 4.2f, r * 4.2f, Vector4.Lerp(Vector4.Lerp(Hud ? new(.012f, .058f, .125f, 1) : Tone.Black, new(.040f, .018f, .090f, 1), id), new(.035f, .037f, .042f, 1), g).Al((small ? .85f : .96f) * presence), new(r * 2.05f, 1, 0, 0), new(r * 4.2f, 0, 0, 0));
+        e.Quad(Fx.Glow, X.V - r * 2.6f, Y.V - r * 2.6f, r * 5.2f, r * 5.2f, tone.Al((.10f + .10f * br) * lit * presence + .10f * id * (1 - g) + .24f * pulse));
+        if (flash > .004f) e.Quad(Fx.Glow, X.V - r * 4.2f, Y.V - r * 4.2f, r * 8.4f, r * 8.4f, tone.Al(flash * .55f));
+
+        void Ring(float rad, float w, float start, float sweepT, Vector4 c, float glow, float z, Matrix4x4 m, float tail = 0, float ticks = 0) { if (c.W < .003f) return; rad *= tg; float q = (rad + w + 12) * 2; e.Put(Fx.Arc, e.Shape("unit", () => [new(new(-.5f, -.5f, 0), -Vector3.UnitZ, new(0, 0)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(.5f, .5f, 0), -Vector3.UnitZ, new(1, 1))]), Matrix4x4.CreateScale(q, q, 1) * Matrix4x4.CreateTranslation(0, 0, z) * m * pose, c, new(rad, w, start, sweepT), new(q, glow, tail, 0), new(ticks, 0, 0, 0)); }
+        void Seg(float x0, float y0, float x1, float y1, float th, Vector4 c) { float dx = x1 - x0, dy = y1 - y0, len = MathF.Sqrt(dx * dx + dy * dy), h = th + 14; e.Put(Fx.Line, e.Shape("line", Unit), Matrix4x4.CreateScale(len, h, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(dy, dx)) * Matrix4x4.CreateTranslation(x0, y0, -12) * pose, c, new(1, .25f, 0, 0), new(len, h, th, 0)); }
+        Matrix4x4 I = Matrix4x4.Identity; float thin = small ? 3.2f : MathF.Max(1.1f, 1.25f / s), drift = _turn * .10f;
+        void Solid(string key, Func<Vtx[]> make, Matrix4x4 m, float al = 1, float glow = 0) { if (al > .01f) e.Put(Fx.Metal, e.Shape(key, make), m * pose, Vector4.Lerp(Vector4.Lerp(new(.030f, .066f, .120f, 1), new(.066f, .036f, .120f, 1), id), new(.060f, .062f, .068f, 1), g).Al(al), new(1, .62f, glow, 0)); }
+
+        // A faint field of points drifting slowly round the eye.
+        if (!small) for (int j = 0; j < 28; j++)
+        {
+            float h1 = Hash(j * 3.1f + 1), h2 = Hash(j * 7.7f + 2), h3 = Hash(j * 1.3f + 5), ang = h1 * MathF.Tau + _drift * (h3 - .5f) * .14f * (1 + .6f * id), rad = (118 + 80 * h2 + 5 * MathF.Sin(_drift * .4f + j)) * s, pr = (.8f + 1.1f * h3) * MathF.Max(1, s);
+            float px = X.V + MathF.Sin(ang) * rad, py = Y.V - MathF.Cos(ang) * rad; e.Quad(Fx.Disc, px - pr - 2, py - pr - 2, pr * 2 + 4, pr * 2 + 4, pale.Al((.16f + .32f * h2) * (.7f + .3f * br) * lit * presence), new(pr, 0, 0, 0), new(pr * 2 + 4, 0, 0, 0), z: 4);
+        }
+
+        // A plain seat round the lens, then a broad band in three unequal pieces. Each piece arrives from its own depth and is heard when it seats.
+        float ga = boot ? Mo.Seat(t, Cue.Gimbal[0], .36f) : 1, gb = boot ? Mo.Seat(t, Cue.Gimbal[1], .36f) : 1;
+        if (!small && ga > 0) { var m = Matrix4x4.CreateRotationZ((1 - ga) * 2) * Matrix4x4.CreateTranslation(0, 0, (1 - ga) * 500 - 6 * ga); Solid("seat", () => Forge.Arc(68, 76, -9, 14, 0, 360, 2.4f), m, ga); Ring(72, 1.2f, 0, 1, pale.Al(.55f * ga), 0, -9.6f, m); Ring(68.4f, thin, 0, 1, pale.Al(.9f * ga), .30f + .35f * flash, -8, m); }
+        for (int i = 0; i < 3; i++)
+        {
+            var (a0, a1) = Parts[i]; float q = boot ? Mo.Seat(t, Cue.Cage[i], .40f) : 1; if (q <= 0) continue; float away = 1 - q, st = (a0 + 5) / 360, sw = (a1 - a0 - 10) / 360;
+            var hot = boot && t > Cue.Cage[i] ? MathF.Exp(-(t - Cue.Cage[i]) / .16f) : 0; if (d > Cue.DeepCage[i]) hot = MathF.Max(hot, MathF.Exp(-(d - Cue.DeepCage[i]) / .16f));
+            var m = Matrix4x4.CreateRotationY(away * (i % 2 == 0 ? 1.9f : -1.9f)) * Matrix4x4.CreateTranslation(0, 0, away * (i == 1 ? 900 : -760)) * Matrix4x4.CreateRotationZ((open * DeepTurn[i] + away * 60) * MathF.PI / 180 + drift * MathF.Tau * (i == 1 ? -1 : 1) * .5f); float rad = 86;
+            if (small) Ring(rad, 11, st, sw, tone.Al(q * .85f), .1f + .9f * hot, -2, m); else { Solid("seg" + i, () => Forge.Arc(81, 94, -5, 8, a0 + 5, a1 - 5, 2.2f), Matrix4x4.CreateScale(rad * tg / 86, rad * tg / 86, 1) * Matrix4x4.CreateTranslation(0, 0, 10 + i * 8 + open * (i - 1) * 16) * m, q, .25f * hot); float zz = 4.4f + i * 8 + open * (i - 1) * 16; Ring(rad + 2, 3.4f, st + .012f, sw - .024f, tone.Al(q * (.85f + .15f * hot)), .45f + .9f * hot, zz, m); Ring(rad - 4, thin, st + .012f, sw - .024f, pale.Al(q * .7f), 0, zz, m); }
+        }
+        // The ball itself faces you; only what is inside it turns.
+        float lens = boot ? Mo.Seat(t, Cue.Lens, .34f) : 1;
+        if (lens > 0)
+        {
+            e.Layer(); var pupil = _pupil.V * Mo.Mix(1, .84f, id) + pulse * .05f - (d >= 0 ? .06f * Mo.Ease(d / .5f) : 0); float er = r * .70f * (1 + (1 - lens) * 2.2f);
+            e.Quad(Fx.Iris, X.V - er + knock * 1.6f * s, Y.V - er, er * 2, er * 2, new((turn * MathF.Tau + _spin) % (5 * MathF.Tau), gx, gy, lens), new(lit, pupil, id, pulse), new(_turn, flash, lens, br), new(g, _tight.V, k, 0));
+        }
+        if (small) { if (_work.V > .01f) Ring(86, 6, _run % 1, -.2f, Tone.Ice.Al(_work.V * k), .9f, -4, I, 1); return; }
+        // Outside: one full hairline with three short marks on it, and two lights that travel only while something is happening.
+        if (gb > 0)
+        {
+            var m = Matrix4x4.CreateRotationX((1 - gb) * 2) * Matrix4x4.CreateTranslation(0, 0, (1 - gb) * 500); float o = 0; Ring(101 + o, thin * .8f, 0, 1, tone.Al(.50f * gb), 0, 2, m); Ring(105.5f + o, 3, .06f + drift, .045f, pale.Al(.95f * gb), .35f, 2, m); Ring(105.5f + o, 3, .62f + drift, .045f, pale.Al(.95f * gb), .35f, 2, m); Ring(105.5f + o, 3, .68f + drift, .015f, pale.Al(.95f * gb), .35f, 2, m);
+            // four thin corner brackets, as on a sight
+            var bc = pale.Al(.80f * gb); float B = 128 + o, A = 24, bt = MathF.Max(1.2f, 1.5f / s); foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) }) { Seg(sx * B * tg, sy * B * tg, sx * (B - A) * tg, sy * B * tg, bt, bc); Seg(sx * B * tg, sy * B * tg, sx * B * tg, sy * (B - A) * tg, bt, bc); }
+        }
+        if (_work.V > .01f) { Ring(101, 2.6f, _run % 1, -.24f, pale.Al(_work.V), .9f, -7, I, 1); Ring(101, 2.6f, (_run + .5f) % 1, -.14f, pale.Al(_work.V * .8f), .9f, -7, I, 1); }
+        // Waking: two or three rings run outward and fade in about 600 ms.
+        if (_rip >= 0 && k > .5f) for (int j = 0; j < 3; j++) { var u = (_rip - j * .07f) / .46f; if (u is > 0 and < 1) Ring(104 + 72 * Mo.Out(u), 2.6f * (1 - u) + .5f, 0, 1, Vector4.Lerp(tone, pale, .4f).Al((1 - u) * (1 - u) * .9f), .45f, -6, I); }
+        if (d > Cue.Peak && d < Cue.Peak + .7f && !Still) { var u = (d - Cue.Peak) / .7f; Ring(112 + 130 * Mo.Out(u), 3 * (1 - u) + .6f, 0, 1, tone.Al((1 - u) * (1 - u)), .5f, -10, I); }
+        // Light leaves the eye in a streak when a piece seats and when the change completes.
+        if (id > .2f && d >= 0) { float st = MathF.Max(flash, .13f * id); e.Quad(Fx.Flare, X.V - r * 3.6f, Y.V - r * .62f, r * 7.2f, r * .9f, tone.Al(Mo.Sat(st * 1.1f)), new(.16f + .22f * flash, -.9f, 0, 0), z: -30 * s); }
+        if (_voice.V > .01f && k > .5f) { float sz = r * 4.4f; e.Quad(Fx.Voice, X.V - sz / 2, Y.V - sz / 2, sz, sz, Tone.Ice, new(r * 1.15f, r * .62f, Mine ? 0 : 1, _voice.V), new(sz, 0, 0, 0), z: 8 * s); }
+    }
+
+    /// <summary>Set while the cockpit is open and the desktop shows the owner's eye picture: AIZEN then lives in one of its eyes and EREN in the other.</summary>
+    public Paper? Wall; public float LitA { get; private set; } = 1; public float LitE { get; private set; } = .4f;
+
+    void OnWall(Paper w)
+    {
+        e.Layer(); float g = _grey.V, br = .5f - .5f * MathF.Cos(_breath * MathF.Tau), pulse = Level * _voice.V, tg = 1 - .06f * _tight.V, eren = Red; if (Still) br = .5f + (br - .5f) * .6f;
+        LitA = Mo.Mix(1, .4f, eren); LitE = Mo.Mix(.4f, 1, eren); float lit = _ign.V * (1 - .45f * g), flash = _rip >= 0 ? .7f * (1 - _rip / .6f) : 0, pupil = _pupil.V / .36f;
+        Vector4 Grey(Vector4 c) => Vector4.Lerp(c, new(.56f, .60f, .66f, c.W), g);
+        void Seg(float x0, float y0, float x1, float y1, float th, Vector4 c) { float dx = x1 - x0, dy = y1 - y0, len = MathF.Sqrt(dx * dx + dy * dy), h = th + 14; e.Put(Fx.Line, e.Shape("line", Unit), Matrix4x4.CreateScale(len, h, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(dy, dx)) * Matrix4x4.CreateTranslation(x0, y0, -12), c, new(1, .25f, 0, 0), new(len, h, th, 0)); }
+        void Ring(float x, float y, float rad, float wd, Vector4 c) { if (c.W < .003f) return; float q = (rad + wd + 12) * 2; e.Put(Fx.Arc, e.Shape("unit", () => [new(new(-.5f, -.5f, 0), -Vector3.UnitZ, new(0, 0)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(-.5f, .5f, 0), -Vector3.UnitZ, new(0, 1)), new(new(.5f, -.5f, 0), -Vector3.UnitZ, new(1, 0)), new(new(.5f, .5f, 0), -Vector3.UnitZ, new(1, 1))]), Matrix4x4.CreateScale(q, q, 1) * Matrix4x4.CreateTranslation(x, y, -6), c, new(rad, wd, 0, 1), new(q, .45f, 0, 0), default); }
+        // A dotted thread from one eye to the other; while one thinks or speaks, light runs along it.
+        { var (ax, ay, ar) = (w.A.X, w.A.Y, w.A.Z); var (bx, by, bz) = (w.B.X, w.B.Y, w.B.Z); float dx = bx - ax, dy = by - ay, L = MathF.Sqrt(dx * dx + dy * dy), ux = dx / L, uy = dy / L, s0 = ar * 2.1f, s1 = L - bz * 2.1f;
+          var tc = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, .5f)).Al(.35f * lit); for (float u = s0; u < s1; u += 9) Seg(ax + ux * u, ay + uy * u, ax + ux * (u + 2.5f), ay + uy * (u + 2.5f), 1.2f, tc);
+          if (!Still && !Off && (State is State.Thinking or State.Speaking || Deep)) for (int j = 0; j < 3; j++) { float u = (_drift * .7f + j / 3f) % 1, d = s0 + (s1 - s0) * (eren > .5f ? 1 - u : u), px = ax + ux * d, py = ay + uy * d, pr = 2.6f; e.Quad(Fx.Disc, px - pr - 2, py - pr - 2, pr * 2 + 4, pr * 2 + 4, Tone.Ice.Al(MathF.Sin(u * MathF.PI) * .9f), new(pr, 0, 0, 0), new(pr * 2 + 4, 0, 0, 0), z: 2); } }
+        foreach (var (id, at, pf, k) in new[] { (0f, w.A, w.PA, LitA), (1f, w.B, w.PB, LitE) })
+        {
+            float x = at.X, y = at.Y, r = at.Z, E = 1.62f; var tone = Grey(Vector4.Lerp(Tone.Cyan, Tone.Crimson, id)).Al(k); var pale = Grey(Vector4.Lerp(Tone.Ink, Tone.Lilac, id)).Al(k);
+            e.Quad(Fx.Glow, x - r * 2.4f, y - r * 2.4f, r * 4.8f, r * 4.8f, tone.Al((.08f + .10f * br) * lit + .20f * pulse * k));
+            if (flash > .004f && k > .5f) e.Quad(Fx.Glow, x - r * 3.4f, y - r * 3.4f, r * 6.8f, r * 6.8f, tone.Al(flash * .45f));
+            e.Quad(Fx.Wall, x - r * E, y - r * E, r * E * 2, r * E * 2, Vector4.One, new(lit, pf * pupil * Mo.Mix(1, .9f, id), id, k > .6f ? pulse : pulse * .3f), new(_drift, flash, 1, br), new(g, _tight.V, k, _spin), tex: w.View);
+            // a faint field of points drifting round the eye
+            for (int j = 0; j < 30; j++) { float h1 = Hash(j * 3.1f + 1 + id * 9), h2 = Hash(j * 7.7f + 2 + id * 9), h3 = Hash(j * 1.3f + 5 + id * 9), ang = h1 * MathF.Tau + _drift * (h3 - .5f) * .16f * (1 + .6f * id), rad = r * (1.66f + .8f * h2), pr = .8f + 1.2f * h3;
+                e.Quad(Fx.Disc, x + MathF.Sin(ang) * rad - pr - 2, y - MathF.Cos(ang) * rad - pr - 2, pr * 2 + 4, pr * 2 + 4, pale.Al((.18f + .35f * h2) * (.7f + .3f * br) * lit), new(pr, 0, 0, 0), new(pr * 2 + 4, 0, 0, 0), z: 4); }
+            // four thin corner brackets, as on a sight
+            float B = r * 1.68f * tg, A = r * .34f; var bc = pale.Al(.85f * lit); foreach (var (sx, sy) in new[] { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) }) { Seg(x + sx * B, y + sy * B, x + sx * (B - A), y + sy * B, 1.4f, bc); Seg(x + sx * B, y + sy * B, x + sx * B, y + sy * (B - A), 1.4f, bc); }
+            // waking: three rings run outward and fade in about 600 ms
+            if (_rip >= 0 && k > .5f) for (int j = 0; j < 3; j++) { var u = (_rip - j * .07f) / .46f; if (u is > 0 and < 1) Ring(x, y, r * (1.15f + 1.1f * Mo.Out(u)), 2.8f * (1 - u) + .5f, Vector4.Lerp(tone, pale, .4f).Al((1 - u) * (1 - u) * .95f)); }
+            if (_voice.V > .01f && k > .6f) { float sz = r * 4.6f; e.Quad(Fx.Voice, x - sz / 2, y - sz / 2, sz, sz, Tone.Ice, new(r * 1.62f, r * .62f, Mine ? 0 : 1, _voice.V), new(sz, 0, 0, 0), z: 8); }
+        }
+    }
+}
+
+/// <summary>The owner's eye picture: where its two eyes sit on this screen, and the picture itself, laid out as Windows' "Fill" lays it out.</summary>
+public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, float PA, float PB)
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint n, System.Text.StringBuilder s, uint f);
+    /// <summary>The desktop's own picture, as Windows reports it.</summary>
+    public static string Desktop() { var s = new System.Text.StringBuilder(520); return SystemParametersInfoW(0x73, 520, s, 0) ? s.ToString() : ""; }
+    /// <summary>wallpaper.json, in the data folder's "wallpaper" or beside the program's folder: the picture's name, its size in pixels, and each eye's centre,
+    /// radius and pupil (as a share of the radius). Null when there is none, or when the desktop shows some other picture (unless <paramref name="any"/>).</summary>
+    public static Paper? Find(Words t, int w, int h, bool any)
+    {
+        foreach (var dir in new[] { Path.Combine(Paths.Data, "wallpaper"), Path.Combine(AppContext.BaseDirectory, "..", "wallpaper") })
+        {
+            var json = Path.Combine(dir, "wallpaper.json"); if (!File.Exists(json)) continue;
+            try
+            {
+                using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(json)); var r = d.RootElement; var pic = Path.GetFullPath(Path.Combine(dir, r.GetProperty("image").GetString()!));
+                if (!File.Exists(pic) || !any && !string.Equals(Path.GetFullPath(Desktop() is { Length: > 0 } s ? s : "."), pic, StringComparison.OrdinalIgnoreCase)) continue;
+                float iw = r.GetProperty("width").GetSingle(), ih = r.GetProperty("height").GetSingle(), k = MathF.Max(w / iw, h / ih), ox = (w - iw * k) / 2, oy = (h - ih * k) / 2; var eyes = r.GetProperty("eyes");
+                Vector3 At(int i) => new(ox + eyes[i].GetProperty("x").GetSingle() * k, oy + eyes[i].GetProperty("y").GetSingle() * k, eyes[i].GetProperty("r").GetSingle() * k);
+                if (t.Picture(pic, w / 2, h / 2, .5f) is not { } view) continue; return new(view, At(0), At(1), eyes[0].GetProperty("pupil").GetSingle(), eyes[1].GetProperty("pupil").GetSingle());
+            }
+            catch (Exception x) { Log.Error("wallpaper", x); }
+        }
+        return null;
+    }
+}

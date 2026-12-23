@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>AizenSettings</AssemblyName>
+    <ApplicationIcon>..\..\assets\aizen.ico</ApplicationIcon>
+    <RootNamespace>Aizen.Control</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>..\Aizen.Shell\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\..\assets\fonts\Anek.ttf" Link="Anek.ttf" />
+    <PackageReference Include="QRCoder" Version="1.*" />
+    <ProjectReference Include="..\Aizen.Core\Aizen.Core.csproj" />
+  </ItemGroup>
+</Project>

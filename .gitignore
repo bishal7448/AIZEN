@@ -1,0 +1,18 @@
+bin/
+obj/
+.nuget/
+.cache/
+.venv/
+node_modules/
+.wrangler/
+/data/
+/models/
+/dist/
+*.db
+*.db-wal
+*.db-shm
+*.user
+.serena/cache/
+
+# The owner's own eye picture and anything else kept off GitHub
+/private/

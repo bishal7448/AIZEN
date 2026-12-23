@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Aizen.Live</RootNamespace>
+    <ApplicationManifest>..\..\src\Aizen.Shell\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aizen.Hands\Aizen.Hands.csproj" />
+  </ItemGroup>
+</Project>

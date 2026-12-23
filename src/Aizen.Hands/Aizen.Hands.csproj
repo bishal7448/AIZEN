@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Aizen.Hands</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.*" />
+    <ProjectReference Include="..\Aizen.Core\Aizen.Core.csproj" />
+  </ItemGroup>
+</Project>

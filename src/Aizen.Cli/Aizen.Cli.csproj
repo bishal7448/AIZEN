@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>aizen-cli</AssemblyName><RootNamespace>Aizen.Cli</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Aizen.Core\Aizen.Core.csproj" /></ItemGroup>
+</Project>
