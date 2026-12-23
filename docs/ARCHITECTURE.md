@@ -53,7 +53,7 @@ Order of preference: Gemini Live, then a fully local chain (Silero voice detecti
 
 ## Data
 
-Everything AIZEN knows is in one `data` folder (beside the source in a copy with an `aizen.root` file, otherwise in `%LOCALAPPDATA%\Aizen`): one SQLite database, encrypted credentials, images it fetched, logs, and a backup per day for seven days. Deleting the folder resets AIZEN completely.
+Everything AIZEN knows is in one `data` folder (beside the source in a copy with an `aizen.root` file, otherwise in `%LOCALAPPDATA%\AizenAssistant`): one SQLite database, encrypted credentials, images it fetched, logs, and a backup per day for seven days. Deleting the folder resets AIZEN completely.
 
 The action history is append-only. Each line includes the fingerprint of the line before it, and AIZEN checks the chain, so an edited history is detected.
 

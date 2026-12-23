@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 AIZEN, its own project.
 
-- New name everywhere: programs, folders, installer, data folder (your ITACHI data moves over on first start) and the wake word "Aizen".
+- New name everywhere: programs, folders, installer, data folder `%LOCALAPPDATA%\AizenAssistant` (your ITACHI data moves over on first start) and the wake word "Aizen".
 - Two identities: AIZEN in blue and EREN in violet. One eye at a time in the centre, the same size; say "EREN mode on" to switch.
 - A new original eye with breathing, listening, thinking, speaking and off states, ripples and drifting points; reduced motion is respected.
 - Eye wallpaper: with your own picture, AIZEN and EREN live in its two eyes while the cockpit is open.

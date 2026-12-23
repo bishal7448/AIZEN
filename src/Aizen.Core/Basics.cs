@@ -62,7 +62,7 @@ public static class Paths
     {
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
             if (File.Exists(Path.Combine(d.FullName, "aizen.root"))) return Path.Combine(d.FullName, leaf);
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var home = Path.Combine(local, "Aizen", leaf);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var home = Path.Combine(local, "AizenAssistant", leaf);   /* not "Aizen": another program of the owner keeps its own files there */
         // This project was called ITACHI before. Its data moves over once, the first time AIZEN looks for it.
         var before = Path.Combine(local, "Itachi", leaf); if (!Directory.Exists(home) && Directory.Exists(before)) try { Directory.CreateDirectory(Path.GetDirectoryName(home)!); Directory.Move(before, home); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         return home;

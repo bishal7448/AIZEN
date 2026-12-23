@@ -37,7 +37,7 @@ It is free and open source. You bring your own AI: an online service with your o
 
 ### Eye wallpaper
 
-No picture ships with AIZEN. To use your own, put it in a folder called `wallpaper` with a `wallpaper.json` beside it, either in AIZEN's data folder (`%LOCALAPPDATA%\Aizen\wallpaper`) or next to the `app` folder of an installed copy:
+No picture ships with AIZEN. To use your own, put it in a folder called `wallpaper` with a `wallpaper.json` beside it, either in AIZEN's data folder (`%LOCALAPPDATA%\AizenAssistant\data\wallpaper`) or next to the `app` folder of an installed copy:
 
 ```json
 {
@@ -113,7 +113,7 @@ Things to try: "what's my plan today", "add a task: edit the video by Friday", "
 
 ## Privacy
 
-Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\Aizen`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).
+Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\AizenAssistant`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Build it yourself
 

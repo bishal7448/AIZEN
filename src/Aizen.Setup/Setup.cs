@@ -25,7 +25,7 @@ static class Setup
 {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AIZEN"; const string List = "installed.txt";
     public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
-    public static string Home { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Aizen"); } }
+    public static string Home { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AizenAssistant"); } }
     static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "AIZEN.lnk"); } }
     static string Desk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "AIZEN.lnk"); } }
     static string Boot { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "AIZEN.lnk"); } }
