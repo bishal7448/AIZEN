@@ -191,4 +191,33 @@ Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The eye wallpaper is fan art, not made by this project, and isn't covered by that licence. AIZEN began as a fork of [ITACHI](https://github.com/techgptoffical/ITACHI), an MIT-licensed assistant, and has been renamed and reworked into its own project. Other people's work inside it is listed in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md). Read [NOTICE.md](NOTICE.md) for what the licence does and doesn't cover.
+The code is under the [MIT licence](LICENSE). The eye wallpaper is fan art, not made by this project, and isn't covered by that licence. Other people's work inside AIZEN keeps its own licence: see [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) and [NOTICE.md](NOTICE.md).
+
+## Credits
+
+AIZEN is built with these open-source projects. Thank you to everyone who made them.
+
+| Project | Licence | Used for |
+|---|---|---|
+| [ITACHI](https://github.com/techgptoffical/ITACHI) | MIT | the assistant this project builds on |
+| [.NET runtime](https://github.com/dotnet/runtime) | MIT | everything |
+| [Microsoft.Data.Sqlite](https://github.com/dotnet/efcore) | MIT | memory and tasks |
+| [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw) | Apache-2.0 | the database engine |
+| [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) | MIT | drawing and sound |
+| [Vortice.Mathematics](https://github.com/amerkoleci/Vortice.Mathematics) | MIT | drawing |
+| [SharpGen](https://github.com/SharpGenTools/SharpGenTools) | MIT | Vortice's bindings |
+| [UIAutomation-Interop](https://github.com/FlaUI/UIAutomation-Interop) | MIT | reading and using other windows |
+| [QRCoder](https://github.com/Shane32/QRCoder) | MIT | the phone pairing code |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 | offline voice, wake word |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the voice models |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | MIT | noticing speech |
+| [GTCRN](https://github.com/Xiaobin-Rong/gtcrn) | MIT | noise removal |
+| [icefall (keyword model)](https://github.com/k2-fsa/icefall) | Apache-2.0 | hearing "Aizen" |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT | the local AI model |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | offline speech recognition |
+| [Gemma](https://github.com/google-deepmind/gemma) | Apache-2.0 | the local AI model |
+| [Whisper](https://github.com/openai/whisper) | MIT | offline speech recognition |
+| [Kokoro](https://github.com/hexgrad/kokoro) | Apache-2.0 | the offline voice |
+| [Anek](https://github.com/EkType/Anek) | OFL-1.1 | all text |
+| [Oxanium](https://github.com/sevmeyer/oxanium) | OFL-1.1 | headings |
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg) | LGPL/GPL | cutting silence and subtitles |

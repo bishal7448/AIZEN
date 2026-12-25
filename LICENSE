@@ -20,3 +20,45 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Projects AIZEN builds on
+
+Each keeps its own licence; their notices travel with their code.
+
+Assistant:
+  - ITACHI (MIT): https://github.com/techgptoffical/ITACHI
+
+Platform and storage:
+  - .NET runtime (MIT): https://github.com/dotnet/runtime
+  - Microsoft.Data.Sqlite (MIT): https://github.com/dotnet/efcore
+  - SQLitePCLRaw (Apache-2.0): https://github.com/ericsink/SQLitePCL.raw
+
+Graphics, sound and windows:
+  - Vortice.Windows (MIT): https://github.com/amerkoleci/Vortice.Windows
+  - Vortice.Mathematics (MIT): https://github.com/amerkoleci/Vortice.Mathematics
+  - SharpGen (MIT): https://github.com/SharpGenTools/SharpGenTools
+  - UIAutomation-Interop (MIT): https://github.com/FlaUI/UIAutomation-Interop
+  - QRCoder (MIT): https://github.com/Shane32/QRCoder
+
+Voice:
+  - sherpa-onnx (Apache-2.0): https://github.com/k2-fsa/sherpa-onnx
+  - ONNX Runtime (MIT): https://github.com/microsoft/onnxruntime
+  - Silero VAD (MIT): https://github.com/snakers4/silero-vad
+  - GTCRN (MIT): https://github.com/Xiaobin-Rong/gtcrn
+  - icefall (keyword model) (Apache-2.0): https://github.com/k2-fsa/icefall
+
+Offline AI, downloaded on request:
+  - llama.cpp (MIT): https://github.com/ggml-org/llama.cpp
+  - whisper.cpp (MIT): https://github.com/ggml-org/whisper.cpp
+  - Gemma (Apache-2.0): https://github.com/google-deepmind/gemma
+  - Whisper (MIT): https://github.com/openai/whisper
+  - Kokoro (Apache-2.0): https://github.com/hexgrad/kokoro
+
+Typefaces:
+  - Anek (OFL-1.1): https://github.com/EkType/Anek
+  - Oxanium (OFL-1.1): https://github.com/sevmeyer/oxanium
+
+Used if installed:
+  - FFmpeg (LGPL/GPL): https://github.com/FFmpeg/FFmpeg
