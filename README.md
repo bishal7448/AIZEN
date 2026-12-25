@@ -71,7 +71,7 @@ AIZEN is blue, calm and slow. EREN is violet, sharper and quicker, and takes ove
 2. Windows may say **"Windows protected your PC"**, because the installer isn't signed with a paid certificate. Compare the file's SHA-256 with the one in `SHA256.txt` on the same page, then choose *More info*, *Run anyway*. If they differ, don't run it.
 
    ```powershell
-   Get-FileHash .\AIZEN-Setup-2.0.2.exe
+   Get-FileHash .\AIZEN-Setup-2.0.3.exe
    ```
 3. AIZEN opens, and its first page asks for an AI key.
 

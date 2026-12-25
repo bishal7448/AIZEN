@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 2.0.3, December 2026
 
 - `THIRD-PARTY-NOTICES.txt`, shipped with every install: the full licence and notices of each open-source library, model and typeface inside AIZEN. `scripts/notices.py` rebuilds it.
 
