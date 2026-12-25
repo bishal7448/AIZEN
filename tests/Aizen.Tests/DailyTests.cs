@@ -27,6 +27,14 @@ public class DailyTests : IDisposable
         var w = Assistant.When_(said, kind, _clock.Now)!.Value; Assert.Equal((h, m, day), (w.At.LocalDateTime.Hour, w.At.LocalDateTime.Minute, w.At.LocalDateTime.Day)); Assert.Equal(what, w.What);
     }
 
+    [Fact] public async Task A_broken_conversation_record_does_not_stop_the_answer()
+    {
+        // the record of the conversation can be damaged on disk; answering must go on without it
+        k.Db.Exec("DROP TABLE turns"); _mind.Say("Rain on the roof, gravity at work.");
+        var r = await Ask("write me a short line about rain"); Assert.Contains("gravity", r.Text);
+        var again = await Ask("set a timer for 10 minutes"); Assert.True(again.Ok, again.Text); Assert.Contains("10 min", again.Text);
+    }
+
     [Fact] public async Task A_timer_rings_once_and_can_be_listed_cancelled_and_undone()
     {
         var r = await Ask("set a timer for 10 minutes"); Assert.True(r.Ok, r.Text); Assert.Contains("10 min", r.Text); Assert.Single(k.Reminders.Waiting()); Assert.Empty(k.Work.All());

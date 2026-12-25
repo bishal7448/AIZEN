@@ -27,7 +27,9 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
     /// <summary>Both sides of the screen are the same part, mirrored.</summary>
     static Vector2[] Mirror(Vector2[] p, float w) => [.. p.Reverse().Select(q => new Vector2(w - q.X, q.Y))];
 
-    public bool Dim = true, Bare; public Vector2 Lean;   // Bare: the owner's eye picture is behind, so no visor darkens it
+    public bool Dim = true, Bare; public Vector2 Lean;
+    /// <summary>The look chosen for results, which the cockpit wears too: reel, wall or file. Tiles is how many side panels are shown.</summary>
+    public string Style = "reel"; public int Tiles = 6;   // Bare: the owner's eye picture is behind, so no visor darkens it
     static readonly (float T, float Z)[] Cut = [(0, 26), (.05f, -14), (.16f, -18), (.20f, -2), (.34f, 2), (.38f, -26), (.62f, -32), (.70f, -8), (1, 4)];
     public void Render()
     {
@@ -35,6 +37,7 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
         if (Dim && !Bare) E.Quad(Fx.Visor, 0, 0, W0, E.H, Vector4.Lerp(new(.003f, .014f, .032f, 1), new(.014f, .006f, .034f, 1), E.Crimson).Al(q), new(.58f, .955f, 0, 0));
         else { void Shade(float x, float y, float w, float h, int side) => E.Quad(Fx.Shade, x, y, w, h, Vector4.Lerp(new(.004f, .030f, .080f, 1), new(.040f, .018f, .080f, 1), E.Crimson).Al(.90f * q), new(side, 0, 0, 0)); Shade(0, 0, W0, 70, 0); Shade(0, B - 130, W0, 130, 1); Shade(0, 0, 70, B, 2); Shade(W0 - 70, 0, 70, B, 3); }
 
+        if (Style is "reel" or "wall" or "file") { Top(q); E.World = Matrix4x4.Identity; E.Alpha = 1; return; }
         // The frame is the nearest thing to you, so it moves most when you look around. It comes in from outside the screen.
         float o = (1 - Mo.Out(q)) * 90; var near = new Vector2(-Lean.X * 9, -Lean.Y * 6);
         // Level along the top and the bottom, with one clean cut at each corner.
@@ -68,6 +71,45 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
         var n = DateTime.Now; Text(n.ToString("h:mm", CultureInfo.InvariantCulture) + " " + n.ToString("tt", CultureInfo.InvariantCulture), Role.Numeral, 42, cx - 150, 34, 300, Tone.Ice, center: true, lines: 1, hot: 0); Text(n.ToString("dddd, d MMMM", CultureInfo.InvariantCulture), Role.Label, 16, cx - 150, 88, 300, Ink, center: true, lines: 1, hot: 0); E.Alpha = 1; E.World = Matrix4x4.Identity;
     }
 
+    void Shape(float x, float y, float w, float h, float r, Vector4 c, float mode = 1, float glow = 0, float dark = 0, float density = .92f, float hair = .22f, float z = 0, float tint = 0)
+    { float m = glow > 0 ? 26 : 2; E.Quad(Fx.Card, x - m, y - m, w + 2 * m, h + 2 * m, c, new(tint, density, hair, mode > 2.5f ? .55f : .3f), new(w, h, r, m), new(glow, dark, 0, mode), z: z); }
+    Block Words_(string t, Role role, float size, float x, float y, float width, Vector4 c, bool center = false) => Text(t, role, size, x, y, width, c, center: center, lines: 1, hot: 0, z: -3);
+    /// <summary>
+    /// The top of the cockpit in the look of the results: the time as a subtitle with glass facts under it (reel), the time in points of light
+    /// (wall), or the time over a date tag (file). Every fact is true: the voice state, and the battery or whether the core answers.
+    /// </summary>
+    void Top(float q)
+    {
+        float cx = E.W / 2f; E.World = Matrix4x4.CreateTranslation(-Lean.X * 6, -(1 - Mo.Out(q)) * 60 - Lean.Y * 4, 0); E.Layer(); E.Alpha = q;
+        var n = DateTime.Now; var ci = CultureInfo.InvariantCulture; string time = n.ToString("h:mm tt", ci), date = n.ToString("dddd, d MMMM", ci), who = E.Crimson > .5f ? "EREN" : "AIZEN";
+        string voice = Mic ? "Microphone open" : VoiceState; string power = R.Battery >= 0 ? $"Battery {R.Battery}%" : Online ? "Core connected" : "Core not running";
+        var mist = new Vector4(.56f, .64f, .72f, 1);
+        switch (Style)
+        {
+            case "wall":
+            {
+                Words_($"{who} · TODAY · {Tiles:00} TILES", Role.Title, 13, cx - 400, 24, 800, mist, true);
+                var b = T.Set(time, Role.Numeral, 86, 900, 1, center: true); E.Quad(Fx.Photo, cx - 450 - Words.Pad, 48 - Words.Pad, b.TexW, b.TexH, Tone.Ice, new(q, 0, 0, 0), new(b.TexW, b.TexH, 0, 3), new(6.2f, 0, 0, 0), tex: b.View);
+                var line = $"{date}   ·   {voice}   ·   {power}"; var lb = T.Set(line, Role.Body, 17, 900, 1); float lx = cx - lb.W / 2; Shape(lx - 40, 152, lb.W + 62, 34, 17, new(1, 1, 1, 1), 3, hair: .18f); Words_(line, Role.Body, 17, lx, 158, 900, new(.86f, .91f, .96f, 1));
+                Dot(lx - 22, 169, 4, Mic ? Tone.Good : Accent, .25f, z: -3); break;
+            }
+            case "file":
+            {
+                Words_(time, Role.Numeral, 52, cx - 300, 24, 600, Tone.Ice, true);
+                var line = $"{date} · {voice} · {power}"; var lb = T.Set(line, Role.Body, 16, 900, 1); float w = lb.W + 36; Shape(cx - w / 2, 96, w, 34, 14, new(.55f, .66f, .80f, 1), 3, hair: .2f, tint: .3f); Words_(line, Role.Body, 16, cx - w / 2 + 18, 103, w, new(.86f, .91f, .96f, 1)); break;
+            }
+            default:
+            {
+                Words_(who, Role.Title, 13, cx - 200, 20, 400, mist, true);
+                string t1 = time + ", "; var a = T.Set(t1, Role.Body, 44, 700, 1); var b = T.Set(date, Role.Body, 44, 700, 1); float x0 = cx - (a.W + b.W) / 2; Words_(t1, Role.Body, 44, x0, 40, 700, Tone.Ice); Words_(date, Role.Body, 44, x0 + a.W, 40, 700, mist);
+                (string L, string V, bool On)[] chips = [("VOICE", voice, Mic), (R.Battery >= 0 ? "BATTERY" : "CORE", R.Battery >= 0 ? $"{R.Battery}%" : Online ? "Connected" : "Not running", false)];
+                float[] ws = [.. chips.Select(c => MathF.Max(130, MathF.Max(T.Set(c.L, Role.Label, 11, 300, 1).W, T.Set(c.V, Role.Body, 17, 300, 1).W) + 36))]; float all = ws.Sum() + 14 * (ws.Length - 1), x = cx - all / 2;
+                for (int i = 0; i < chips.Length; i++) { Shape(x, 110, ws[i], 58, 16, Accent, 3, glow: chips[i].On ? .3f : 0, hair: chips[i].On ? .6f : .22f, tint: chips[i].On ? .45f : .12f); Words_(chips[i].L, Role.Label, 11, x + 18, 120, ws[i], mist); Words_(chips[i].V, Role.Body, 17, x + 18, 137, ws[i], Tone.Ice); x += ws[i] + 14; }
+                break;
+            }
+        }
+    }
+
     /// <summary>Small true facts beside the clock: whether the core answers, whether the microphone is open, and the battery.</summary>
     void Corners(float q)
     {
@@ -94,14 +136,34 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
 }
 
 /// <summary>The row of controls along the bottom. Every one does something real; a lit one is open or on.</summary>
-public sealed class Dock(Engine e, Words w, Func<string, bool> on) : Panel(e, w)
+public sealed partial class Dock(Engine e, Words w, Func<string, bool> on) : Panel(e, w)
 {
     public override string Id => "dock"; protected override bool AlwaysClose => false; float _hot; int _over = -1;
     static readonly (string Id, string Icon, string Name)[] Items = [("talk", "\uE720", "Talk"), ("type", "\uE765", "Type"), ("show.today", "\uE787", "Today"), ("show.vitals", "\uE9D9", "System"), ("show.drives", "\uEDA2", "Storage"), ("show.links", "\uE71B", "Accounts"), ("deep", "\uE7B3", "EREN"), ("review", "\uE713", "Controls"), ("hud", "\uE711", "Close")];
-    public override void Build() { W = 792; H = 92; Framed = false; } protected override (float X, float Y) CloseAt => (-900, -900);
-    protected override bool Live => _hot > .001f && _hot < .999f;
+    /// <summary>reel, wall or file: the dock wears the look of the results. Classic is the round buttons.</summary>
+    public string Style = "reel"; float[] _px = [], _pw = [];
+    /// <summary>The Case File puts the way out first and the main control in the middle.</summary>
+    static readonly string[] FileOrder = ["hud", "type", "show.today", "show.vitals", "talk", "show.drives", "show.links", "deep", "review"];
+    (string Id, string Icon, string Name)[] Row => Style == "file" ? [.. FileOrder.Select(id => Items.First(i => i.Id == id))] : Items;
+    static string Label(string id, string name, string style) => style == "file" ? id switch { "talk" => "Talk to AIZEN", "hud" => "← Close", _ => name } : name;
+    public override void Build()
+    {
+        Framed = false;
+        switch (Style)
+        {
+            case "reel": W = 9 * 132 + 8 * 12; H = 56; break;
+            case "wall": W = 9 * 92 + 8 * 10; H = 82; break;
+            case "file":
+            {
+                var row = Row; _pw = [.. row.Select(r => T.Set(Label(r.Id, r.Name, Style), Role.Body, 16, 400, 1).W + (r.Id == "talk" ? 68 : 40))]; _px = new float[row.Length]; float x = 0; for (int i = 0; i < row.Length; i++) { _px[i] = x; x += _pw[i] + 12; } W = x - 12; H = 64; break;
+            }
+            default: W = 792; H = 92; break;
+        }
+    }
+    protected override (float X, float Y) CloseAt => (-900, -900);
     protected override void Paint()
     {
+        if (Style is "reel" or "wall" or "file") { Styled(); return; }
         var q = Show(-.3f, .4f); E.Quad(Fx.Glass, 0, 6, W, H - 14, Tone.Ice, new(Mo.Out(q), 2, Dense, 24), new(W, H - 14, .9f, 1 - q), z: 4); var c = Edge(Accent); float cw = (W - 32) / Items.Length; Line(-10, 24, -10, H - 22, 3, Edge(Ink).Al(q), .5f); Line(W + 10, 24, W + 10, H - 22, 3, Edge(Ink).Al(q), .5f);
         int over = -1; for (int i = 0; i < Items.Length; i++) if (Hover && In(16 + i * cw, 0, cw, H)) over = i; if (over != _over) { _over = over; _hot = 0; } _hot = Math.Min(1, _hot + .08f);
         for (int i = 0; i < Items.Length; i++)
@@ -109,6 +171,39 @@ public sealed class Dock(Engine e, Words w, Func<string, bool> on) : Panel(e, w)
             var (id, icon, name) = Items[i]; float x = 16 + i * cw, cx = x + cw / 2, d = -.2f + i * .05f, s = Show(d, .35f); Touches.Add(new(id, x, 4, cw, H - 8)); var lit = on(id); var hot = i == over; float up = hot ? Mo.Out(_hot) : 0, z = -8 - 26 * up; if (s <= 0) continue;
             E.Quad(Fx.Disc, cx - 23, 14, 46, 46, Vector4.Lerp(new(.010f, .080f, .190f, 1), new(.090f, .040f, .190f, 1), E.Crimson).Al(.9f * s), new(21, 0, 0, 0), new(46, 0, 0, 0), z: z); Arc(cx, 37, 21, lit || hot ? 2.2f : 1.2f, 0, Mo.Out(s), (lit ? Ink : Accent).Al(lit || hot ? s : .6f * s), .08f + .25f * up, z: z); if (lit) Line(cx - 13, 85, cx + 13, 85, 2.4f, Ink.Al(s), .4f, z: -5); if (hot) Arc(cx, 37, 25.5f, 3, _hot * .25f, .6f, Ink.Al(up), .3f, z: z);
             Text(icon, Role.Icon, 20, cx - 30, 27, 60, lit || hot ? Tone.Ice : Ink, d, 1, z - 3, center: true, hot: 0); Text(name, Role.Label, 13.5f, cx - 50, 63, 100, lit || hot ? Tone.Ice : Tone.Mist, d + .05f, 1, -4, center: true, hot: 0);
+        }
+    }
+}
+
+public sealed partial class Dock
+{
+    void Shape(float x, float y, float w, float h, float r, Vector4 c, float mode = 1, float glow = 0, float dark = 0, float density = .92f, float hair = .22f, float z = 0, float tint = 0)
+    { float m = glow > 0 ? 26 : 2; E.Quad(Fx.Card, x - m, y - m, w + 2 * m, h + 2 * m, c, new(tint, density, hair, mode > 2.5f ? .55f : .3f), new(w, h, r, m), new(glow, dark, 0, mode), z: z); }
+    void Styled()
+    {
+        var row = Row; var mist = new Vector4(.56f, .64f, .72f, 1); var dim = new Vector4(.36f, .43f, .50f, 1);
+        float Cell(int i) => Style == "reel" ? i * 144 : Style == "wall" ? i * 102 : _px.Length > i ? _px[i] : 0; float Wide(int i) => Style == "reel" ? 132 : Style == "wall" ? 92 : _pw.Length > i ? _pw[i] : 80;
+        int over = -1; for (int i = 0; i < row.Length; i++) if (Hover && In(Cell(i), 0, Wide(i), H)) over = i; if (over != _over) { _over = over; _hot = 0; } _hot = Math.Min(1, _hot + .08f);
+        for (int i = 0; i < row.Length; i++)
+        {
+            var (id, _, name) = row[i]; float x = Cell(i), w = Wide(i), sq = Show(-.2f + i * .04f, .35f); if (sq <= 0) continue; var lit = on(id); var hot = i == over; float up = hot ? Mo.Out(_hot) : 0; var keep = E.Alpha; E.Alpha *= sq; Touches.Add(new(id, x, 0, w, H));
+            switch (Style)
+            {
+                case "reel":
+                    Line(x, 8, x + w, 8, 3, lit || hot ? Ink : new Vector4(.80f, .88f, .96f, .30f), lit ? .7f : .4f * up, z: -4);
+                    Text($"{i + 1:00} {name.ToUpperInvariant()}", Role.Label, 14, x, 22, w + 10, lit || hot ? Tone.Ice : mist, 0, 1, -4, hot: 0); break;
+                case "wall":
+                    Shape(x, 2 - 4 * up, w, 76, 16, lit ? Accent : new(1, 1, 1, 1), 3, hair: lit ? .7f : .18f + .4f * up, glow: lit ? .3f : .2f * up, z: -2, tint: lit ? .4f : 0);
+                    Text($"{i + 1:00}", Role.Label, 11.5f, x + 12, 12 - 4 * up, 40, lit || hot ? Ink : new Vector4(.66f, .75f, .85f, 1), 0, 1, -4, hot: 0); Text(name.ToUpperInvariant(), Role.Label, 12, x + 12, 52 - 4 * up, w - 14, lit || hot ? Tone.Ice : new Vector4(.80f, .86f, .92f, 1), 0, 1, -4, hot: 0); break;
+                default:
+                {
+                    bool main = id == "talk"; float h = main ? 56 : 46, y = (H - h) / 2 - 2 * up; var label = Label(id, name, Style);
+                    if (main) Shape(x, y, w, h, h / 2, Vector4.Lerp(new(.40f, .80f, 1, 1), new(.70f, .55f, 1, 1), E.Crimson), glow: .55f + .3f * up);
+                    else Shape(x, y, w, h, h / 2, lit ? Accent : new(1, 1, 1, 1), 3, hair: lit ? .6f : .2f + .4f * up, glow: lit ? .25f : 0, tint: lit ? .4f : 0);
+                    Text(label, Role.Body, 16, x, y + (h - 22) / 2, w, main ? new Vector4(.02f, .14f, .24f, 1) : lit || hot ? Tone.Ice : new Vector4(.80f, .86f, .92f, 1), 0, 1, -4, center: true, hot: 0); break;
+                }
+            }
+            E.Alpha = keep;
         }
     }
 }
@@ -205,10 +300,19 @@ public sealed partial class App
 
     void Hud(bool on)
     {
-        if (_hud == on) return; _hud = on; _hudSince = _now; _eye.Hud = on; if (on) _paper = Paper.Find(_t, _w, _h, _unseen); _pit.In.To = on ? 1 : 0; if (_still) _pit.In.Jump(on ? 1 : 0);
-        if (on) { foreach (var p in _panels) if (p is not Approval) p.Dismiss(); _s.Play("activate", .8f); Open(new Dock(_e, _t, Lit)); (_show, _side.Dark) = Catalog.Load(); Open(new Rail(_e, _t, _side, () => _show, () => _now)); foreach (var k in _show) Open(new Card(_e, _t, k, _read, _side, () => _now)); _side.Asked = -999; _ = Links(); if (_live && !_online) _askBy = _now + 25; }
+        if (_hud == on) return; _hud = on; _hudSince = _now; _eye.Hud = on; if (on) _paper = Wall(); _pit.In.To = on ? 1 : 0; if (_still) _pit.In.Jump(on ? 1 : 0);
+        if (on) { foreach (var p in _panels) if (p is not Approval) p.Dismiss(); _s.Play("activate", .8f); Open(new Dock(_e, _t, Lit) { Style = _results }); (_show, _side.Dark) = Catalog.Load(); Open(new Rail(_e, _t, _side, () => _show, () => _now)); foreach (var k in _show) Open(new Card(_e, _t, k, _read, _side, () => _now)); _side.Asked = -999; _ = Links(); if (_live && !_online) _askBy = _now + 25; }
         else { foreach (var p in _panels) if (p.Leaving < 0) p.Dismiss(); _s.Play("dismiss"); }
-        Rects(); Home();
+        Rects(); Home(); Corner();
+    }
+    string _paperKey = "";
+    /// <summary>The two eyes on the picture, found once and kept: the cockpit now comes and goes with the owner's windows, and finding them reads the whole picture.
+    /// Found again if the picture, its fit or the screen changes, so both stay on their pupils.</summary>
+    Paper? Wall()
+    {
+        var pic = Paper.Desktop(); string style = ""; try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"); style = $"{k?.GetValue("WallpaperStyle")}{k?.GetValue("TileWallpaper")}"; } catch (System.Security.SecurityException) { }
+        var map = Path.Combine(Aizen.Core.Paths.Data, "wallpaper", "wallpaper.json"); var key = $"{pic}|{(File.Exists(pic) ? File.GetLastWriteTimeUtc(pic).Ticks : 0)}|{(File.Exists(map) ? File.GetLastWriteTimeUtc(map).Ticks : 0)}|{style}|{_w}x{_h}";
+        _frost = _t.Frost(pic, _w, _h); if (_paper != null && key == _paperKey) return _paper; _paperKey = key; return Paper.Find(_t, _w, _h, _unseen);
     }
     bool Lit(string id) => id switch { "deep" => _eye.Deep, "type" => _typing, "talk" => _mic || _eye.State == State.Listening && !_preview, "review" => Of("review") is { Leaving: < 0 }, "hud" => false, _ when id.StartsWith("show.") => Of(id[5..]) is { Leaving: < 0 }, _ => false };
     bool Widget(string id)
@@ -237,7 +341,7 @@ public sealed partial class App
         if (!_hud) return; float z = SideZoom();
         void Place(Panel p, float x, float y, bool right) { p.Zoom = z; if (p.Kept || _kept.ContainsKey(Key(p.Id))) return; var fresh = p.Age <= 0; p.X.To = x; p.Y.To = y; if (fresh || _still) { p.X.Jump(x); p.Y.Jump(y); } p.Right = right; Touch(p); }
         if (Of("rail") is { Leaving: < 0 } rail) Place(rail, 18 * z, 236 * z, false);
-        for (int i = 0; i < _show.Length; i++) if (Of("card." + _show[i]) is { Leaving: < 0 } c) Place(c, i < 3 ? 92 * z : _w - 370 * z, (112 + i % 3 * 248) * z, i >= 3);
+        for (int i = 0; i < _show.Length; i++) if (Of("card." + _show[i]) is { Leaving: < 0 } c) { if (c is Card cd) cd.Number = i + 1; Place(c, i < 3 ? 92 * z : _w - 370 * z, ((_results == "classic" ? 112 : 150) + i % 3 * 252) * z, i >= 3); }
         if (Of("picker") is { Leaving: < 0 } pk) { var pz = MathF.Min(1.4f, MathF.Min((_w - 60) / pk.W, (Bottom - 40) / pk.H)); pk.Zoom = pz; pk.X.To = (_w - pk.W * pz) / 2; pk.Y.To = MathF.Max(20, (Bottom - pk.H * pz) / 2); if (pk.Age <= 0 || _still) { pk.X.Jump(pk.X.To); pk.Y.Jump(pk.Y.To); } Touch(pk); }
         Rects();
     }
@@ -327,10 +431,14 @@ public sealed partial class App
     {
         // Left alone for half a minute the cockpit stops moving and only its readings change, so it costs next to nothing to leave open.
         if (_hud && (_eye.State != State.Ambient || _eye.Deep && !_held || _panels.Any(p => p.Hover || p.Held))) _hudSince = _now; _eye.Hud = _hud && _now - _hudSince < 30;
-        _pit.In.Step(dt); _pit.B = _work.Bottom; _pit.Online = _online; _pit.Mic = _mic; _pit.R = _read; _pit.VoiceState = _wakeOn ? "Say “Jarvis”" : "Microphone closed"; _pit.SettleDense(dt); var (lx, ly) = _eye.Gaze; _pit.Lean = _still ? default : new(lx / .36f, ly / .30f); if (_pit.Dim) _pit.Luma = 0; foreach (var p in _panels) p.Drift = _hud ? _pit.Lean * (p.Id == "dock" ? new Vector2(-5, -3) : Fixed(p.Id) ? new Vector2(-7, -5) : new Vector2(-12, -7)) : default;
+        _pit.In.Step(dt); _pit.B = _work.Bottom; _pit.Online = _online; _pit.Mic = _mic; _pit.R = _read; _pit.VoiceState = _wakeOn ? (_mic ? "Say “Aizen”" : "Listening paused") : "Microphone closed"; _pit.SettleDense(dt); var (lx, ly) = _eye.Gaze; _pit.Lean = _still ? default : new(lx / .36f, ly / .30f); if (_pit.Dim) _pit.Luma = 0; foreach (var p in _panels) p.Drift = _hud ? _pit.Lean * (p.Id == "dock" ? new Vector2(-5, -3) : Fixed(p.Id) ? new Vector2(-7, -5) : new Vector2(-12, -7)) : default;
         // Every window turns toward the viewer from where it stands, so one the owner moves stays part of the same curve.
+        _pit.Style = _results; _pit.Tiles = _show.Length; _side.Style = _results; _side.Count = _show.Length;
+        // The look of the results is the cockpit's too: changing it in Settings changes the dock and the panels at once.
+        if (Of("dock") is Dock { Leaving: < 0 } dk && dk.Style != _results) { dk.Style = _results; dk.Build(); var a = Slot(dk); dk.X.To = a.X; dk.Y.To = a.Y; Touch(dk); }
+        if (_hud) foreach (var p in _panels) if (p is Card cd) { cd.Yaw = 0; cd.Pitch = 0; }   // the side cards stand straight in every look
         StepSide(); if (_hud) foreach (var p in _panels) if (p is not (Card or Rail or Picker) && p.Id != "dock" && Fixed(p.Id)) { p.Yaw = Math.Clamp((p.X.V + p.W / 2 - _w / 2f) / _w * .80f, -.32f, .32f); p.Pitch = (p.Y.V + p.H / 2 - Bottom * .47f) / Bottom * .42f; }
-        if (Of("voice") is VoicePanel v) { v.Open_ = _mic; v.Active = _eye.State is State.Listening or State.Speaking; v.State_ = _eye.State switch { State.Listening => "Listening", State.Thinking => "Thinking", State.Speaking => "Speaking", _ => _online ? "Ready" : "Core not running" }; v.Note = _preview && v.Active ? "Preview, not real sound" : _wakeOn ? "Say “Jarvis”, or press Ctrl+Alt+V" : "Ctrl+Alt+V to talk, " + (_typeKey == "Type" ? "or press Type" : _typeKey + " to type"); }
+        if (Of("voice") is VoicePanel v) { v.Open_ = _mic; v.Active = _eye.State is State.Listening or State.Speaking; v.State_ = _eye.State switch { State.Listening => "Listening", State.Thinking => "Thinking", State.Speaking => "Speaking", _ => _online ? "Ready" : "Core not running" }; v.Note = _preview && v.Active ? "Preview, not real sound" : _wakeOn ? "Say “Aizen”, or press Ctrl+Alt+V" : "Ctrl+Alt+V to talk, " + (_typeKey == "Type" ? "or press Type" : _typeKey + " to type"); }
         var turning = _eye.Hud && !_still; if (Of("cores") is CoresPanel c) c.Turning = turning; if (Of("vitals") is VitalsPanel g) g.Turning = turning; if (Of("drives") is DrivesPanel d) d.Turning = turning;
     }
 }

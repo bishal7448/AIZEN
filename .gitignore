@@ -16,3 +16,6 @@ node_modules/
 
 # The owner's own eye picture and anything else kept off GitHub
 /private/
+
+# the sign-in IDs AIZEN ships; built into releases, kept out of the repository (assets/signin.example.json is the template)
+assets/signin.json

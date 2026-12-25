@@ -35,7 +35,7 @@ sealed partial class Window_
         if (ready && !voice) Put(Row("Natural voice", "Without a Gemini key I speak and listen with what is on this PC.", Do("Set up the voice", () => Go("Voice"))));
         Put(Head("2.  About you")); You_(true);
         Put(Head("3.  How to call me"), Keys("Ctrl+Alt+V", "Talk to me. Press it again to stop."), Keys("Ctrl+Alt+Space", "Type to me. If another program uses that key, it is Ctrl+Alt+I."), Keys("Ctrl+Alt+H", "Open or close the cockpit."), Keys("Ctrl+Alt+X", "Close everything and stop speaking."), Keys("Ctrl+Alt+Y  or  N", "Say yes or no when I ask for permission."), Keys("Ctrl+Alt+End", "Emergency stop, until you type “resume”."));
-        Put(Row("Call me by name", "The microphone then stays open on this PC, waiting for “Aizen” or “Jarvis”.", Switch("Call me by name", On("voice.wake"), Keep("voice.wake"))), Row("Start with Windows", null, Switch("Start with Windows", Startup.On, v => { Startup.Set(v == "true"); Say?.Invoke("Saved."); return Task.CompletedTask; })));
+        Put(Row("Call me by name", "The microphone then stays open on this PC, waiting for “Aizen” or “Jarvis”.", Switch("Call me by name", V("voice.wake", "true") is "true" or "1" or "on", Keep("voice.wake"))), Row("Start with Windows", null, Switch("Start with Windows", Startup.On, v => { Startup.Set(v == "true"); Say?.Invoke("Saved."); return Task.CompletedTask; })));
         Put(Text("Everything here can be changed later. Type “settings” to me to come back.", 15, Mist).Gap(t: 24), Do("Done", () => { Close(); return Task.CompletedTask; }, size: 19).Gap(t: 10, b: 30));
     }
     static FrameworkElement Keys(string key, string what) => Row(key, null, Text(what, 15, Mist));
@@ -115,6 +115,7 @@ sealed partial class Window_
 
     Task About()
     {
+        var up = new StackPanel(); Put(Kicker("Update"), up, Row("Check for updates by itself", "Once a day. It only tells you; nothing installs without your click.", Pick("Check for updates by itself", [("true", "On"), ("false", "Off")], V("update.check", "true"), Keep("update.check"))), Kicker("About")); _ = Update(up);
         Put(Row("AIZEN", "A personal assistant for Windows, built on the AIZEN project. Free and open source under the MIT licence.", Text(typeof(Window_).Assembly.GetName().Version!.ToString(3), 16, Mist)), Row("Your data", "Memory, tasks, keys and logs. It stays on this PC.", Do("Open the folder", () => { Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { Paths.Data }, UseShellExecute = false })?.Dispose(); return Task.CompletedTask; })), Row("Connecting accounts", "Google, GitHub, your phone.", Do("Open the guide", () => { Guide("INTEGRATIONS.md"); return Task.CompletedTask; })), Row("Security", "What I may do, and what leaves this PC.", Do("Open the guide", () => { Guide("SECURITY.md"); return Task.CompletedTask; })), Row("Licences", "The other people's work I'm built on.", Do("Open the list", () => { Guide("THIRD_PARTY_LICENSES.md"); return Task.CompletedTask; })));
         Put(Text("This is a fan-named project. It is not connected with, or approved by, the makers of any anime, film or game.", 15, Mist).Gap(t: 24)); return Task.CompletedTask;
     }

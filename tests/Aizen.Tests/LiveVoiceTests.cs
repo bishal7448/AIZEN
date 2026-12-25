@@ -134,6 +134,17 @@ public class LiveVoiceTests : IDisposable
         await v.Listen(); await Until(Told, "the model is told"); await Task.Delay(300); lock (g.Got) Assert.Equal(1, g.Got.Count(m => m.TryGetProperty("realtimeInput", out var r) && r.Str("text")?.Contains("no tool ran") == true));
     }
 
+    [Fact] public async Task Stop_in_the_middle_of_an_answer_ends_the_session_before_the_answer_is_over()
+    {
+        // The answer is under way, the owner says "stop", Gemini stops itself, and its turn never completes: AIZEN must not keep listening.
+        g.Script = async (w, _) => { await FakeGemini.Send(w, Heard("Tell me about Newton.")); await FakeGemini.Send(w, Says("Isaac Newton was ")); await FakeGemini.Send(w, FakeGemini.Sound()); await Task.Delay(150); await FakeGemini.Send(w, new { serverContent = new { interrupted = true } }); await FakeGemini.Send(w, Heard(" Stop.")); };
+        await v.Listen(); await Until(() => v.State is Talk.Off or Talk.Waiting, "back to waiting for the name");
+    }
+    [Fact] public async Task A_sentence_that_starts_with_stop_is_not_an_order()
+    {
+        g.Script = async (w, _) => { await FakeGemini.Send(w, Heard("Stop")); await FakeGemini.Send(w, Heard(" signs in India are red, why?")); };
+        await v.Listen(); await Task.Delay(600); Assert.Equal(Talk.Listening, v.State);
+    }
     [Fact] public async Task Closing_words_end_the_conversation()
     {
         g.Script = async (w, _) => { await FakeGemini.Send(w, Heard("बंद हो जा")); await FakeGemini.Send(w, Over); }; await v.Listen(); await Until(() => v.State is Talk.Off or Talk.Waiting, "it rests");
@@ -149,7 +160,9 @@ public class LiveVoiceTests : IDisposable
         g.Refuse = HttpStatusCode.TooManyRequests; await v.Listen(); Assert.Equal("local", v.Provider); Assert.Contains("allowance", Json.Write(v.Status())); Assert.Equal(Talk.Listening, v.State); Assert.Equal(0, k.Usage.Requests("gemini-live"));
     }
 
-    [Fact] public async Task Without_a_key_nothing_is_sent_anywhere() { k.Secrets.Remove("gemini"); await v.Listen(); Assert.Equal("local", v.Provider); Assert.Equal(0, g.Connections); await v.Listen(); Assert.False(_mic.Running); }
+    [Fact] public async Task Out_of_the_box_the_name_is_listened_for_after_a_conversation() { k.Secrets.Remove("gemini"); await v.Listen(); await v.Listen(); Assert.True(_mic.Running); Assert.Equal(Talk.Waiting, v.State); Assert.Equal(0, g.Connections); }
+    [Fact] public async Task Stop_listening_closes_the_microphone_until_the_hotkey() { k.Secrets.Remove("gemini"); await v.Listen(); v.Deaf(); Assert.False(_mic.Running); Assert.Equal(Talk.Off, v.State); await v.Listen(); Assert.True(_mic.Running); Assert.Equal(Talk.Listening, v.State); }
+    [Fact] public async Task Without_a_key_nothing_is_sent_anywhere() { k.Settings.Set("voice.wake", "false", Origin.Owner); k.Secrets.Remove("gemini"); await v.Listen(); Assert.Equal("local", v.Provider); Assert.Equal(0, g.Connections); await v.Listen(); Assert.False(_mic.Running); }
 
     [Fact] public async Task A_voice_yes_cannot_approve_something_irreversible()
     {

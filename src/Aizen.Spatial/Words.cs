@@ -104,5 +104,24 @@ public sealed class Words : IDisposable
         }
         catch (Exception e) { Log.Error("picture", e); return null; }
     }
+    /// <summary>The desktop's picture placed as Windows places it, then blurred, for frosted glass. Kept, like every picture, until the overlay closes.</summary>
+    public ID3D11ShaderResourceView? Frost(string file, int w, int h)
+    {
+        if (file.Length == 0 || !File.Exists(file)) return null; var key = $"{file}|{File.GetLastWriteTimeUtc(file).Ticks}|frost|{w}|{h}"; if (_pics.TryGetValue(key, out var p)) return p.Item1;
+        try
+        {
+            using var wic = new Vortice.WIC.IWICImagingFactory(); using var dec = wic.CreateDecoderFromFileName(file); using var frame = dec.GetFrame(0); using var conv = wic.CreateFormatConverter(); conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA, Vortice.WIC.BitmapDitherType.None, null, 0, Vortice.WIC.BitmapPaletteType.Custom);
+            var sz = frame.Size; var (kx, ky, ox, oy) = Paper.Fit(sz.Width, sz.Height, w, h);
+            var (_, v) = Canvas(w, h, dc =>
+            {
+                using var bmp = dc.CreateBitmapFromWicBitmap(conv); var target = dc.Target; using var list = dc.CreateCommandList(); dc.Target = list;
+                dc.Clear(new Color4(0, 0, 0, 1)); dc.DrawBitmap(bmp, new Rect(ox, oy, sz.Width * kx, sz.Height * ky), 1, Vortice.Direct2D1.InterpolationMode.Linear, null, null); list.Close(); dc.Target = target;
+                using var blur = new Vortice.Direct2D1.Effects.GaussianBlur(dc) { StandardDeviation = 34, BorderMode = Vortice.Direct2D1.BorderMode.Hard, Optimization = Vortice.Direct2D1.GaussianBlurOptimization.Quality };
+                blur.SetInput(0, list, true); dc.DrawImage(blur);
+            });
+            _pics[key] = (v, 0); return v;
+        }
+        catch (Exception e) { Log.Error("frost", e); return null; }
+    }
     public void Dispose() { foreach (var b in _cache.Values) { b.View.Dispose(); b.Texture.Dispose(); } foreach (var p in _pics.Values) p.Item1.Dispose(); _fonts.Dispose(); _dc.Dispose(); _dev.Dispose(); _f.Dispose(); _dw.Dispose(); }
 }

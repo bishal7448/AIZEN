@@ -54,6 +54,8 @@ public sealed partial class Assistant
             case "scroll": return await Scroll(i, text, g, c);
             case "eren": return Eye(i, g);
             case "rest": k.Voice?.Hush(); return new(L(g, "Okay.", "Theek hai.", "ठीक है।"), null, g, "rest");
+            case "deaf": k.Voice?.Deaf(); return new(L(g, "Okay, I've stopped listening. Press Control Alt V when you need me.", "Theek hai, ab main nahi sun raha. Zarurat ho to Control Alt V dabaiye.", "ठीक है, अब मैं नहीं सुन रहा। ज़रूरत हो तो Control Alt V दबाइए।"), null, g, "rest");
+            case "background": k.Pipe.Broadcast("hud", new { on = false }); return new(L(g, "Okay, I'm in the background.", "Theek hai, main background mein hoon.", "ठीक है, मैं पीछे हूँ।"), null, g, "background");
             case "look": return await Look(g, c);
             case "pick":
             {

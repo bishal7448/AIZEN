@@ -13,6 +13,23 @@ static class Kit
 {
     public static readonly Brush Ground = B(0x0D, 0x0F, 0x11), Ice = B(0xF1, 0xF6, 0xF9), Mist = B(0xA9, 0xB0, 0xB5), Faint = B(0x80, 0x88, 0x8E), Line = B(0x23, 0x28, 0x2C), Signal = B(0x80, 0xDB, 0xED), Amber = B(0xF5, 0xB8, 0x5C), Good = B(0x8C, 0xD6, 0xA8);
     public static readonly FontFamily Anek = new(new Uri("pack://application:,,,/"), "./#Anek Devanagari, ./#Anek, Segoe UI, Nirmala UI");
+    /// <summary>The look the owner chose for results, which this window wears too: reel, wall or file. Rows counts the rows drawn on the page, for their numbers.</summary>
+    public static string Look = "reel"; public static int Rows;
+    public static Brush A(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
+    /// <summary>Frosted glass laid over the window's own acrylic: lighter at the top-left, where the light comes in, with a fine bright edge.</summary>
+    public static Brush Sheet(byte top = 0x22, byte low = 0x0A) { var g = new LinearGradientBrush(Color.FromArgb(top, 255, 255, 255), Color.FromArgb(low, 200, 225, 255), new Point(0, 0), new Point(.7, 1)); g.Freeze(); return g; }
+    public static readonly Brush Rim = A(0x30, 0xFF, 0xFF, 0xFF);
+    static ControlTemplate Chip(double r) => (ControlTemplate)XamlReader.Parse($$"""
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ToggleButton">
+          <Border x:Name="b" Background="#12FFFFFF" BorderThickness="1" BorderBrush="#24FFFFFF" CornerRadius="{{r}}" Padding="13,5,13,6"><ContentPresenter HorizontalAlignment="Center"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#7080DBED"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#80DBED"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#3380DBED"/><Setter TargetName="b" Property="BorderBrush" Value="#B080DBED"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+        """);
+    static readonly Dictionary<string, ControlTemplate> _chips = [];
+    static ControlTemplate ChipFor() { if (!_chips.TryGetValue(Look, out var t)) _chips[Look] = t = Chip(Look switch { "file" => 16, "wall" => 9, _ => 12 }); return t; }
+    public static readonly ControlTemplate Plain = (ControlTemplate)XamlReader.Parse("""
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="ButtonBase"><ContentPresenter/></ControlTemplate>
+        """);
     static Brush B(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
 
     public static TextBlock Text(string s, double size = 16, Brush? ink = null, FontWeight? w = null) => new() { Text = s, FontSize = size, Foreground = ink ?? Ice, FontWeight = w ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap, LineHeight = size * 1.42, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
@@ -52,8 +69,8 @@ static class Kit
         var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; AutomationProperties.SetName(p, name); var all = new List<(RadioButton B, TextBlock T)>(); var group = Guid.NewGuid().ToString("n");
         foreach (var (v, w) in of)
         {
-            var t = Text(w, 16, v == now ? Signal : Faint); var b = new RadioButton { Content = t, Template = Bare, Cursor = Cursors.Hand, GroupName = group, IsChecked = v == now, Margin = new(18, 0, 0, 0) }; AutomationProperties.SetName(b, $"{name}: {w}"); all.Add((b, t)); p.Children.Add(b);
-            b.Checked += async (_, _) => { foreach (var (x, y) in all) y.Foreground = x == b ? Signal : Faint; try { await set(v); } catch (Exception e) { Say?.Invoke(e.Message); } };
+            var t = Text(w, 15.5, v == now ? Ice : Mist); var b = new RadioButton { Content = t, Template = ChipFor(), Cursor = Cursors.Hand, GroupName = group, IsChecked = v == now, Margin = new(8, 0, 0, 0) }; AutomationProperties.SetName(b, $"{name}: {w}"); all.Add((b, t)); p.Children.Add(b);
+            b.Checked += async (_, _) => { foreach (var (x, y) in all) y.Foreground = x == b ? Ice : Mist; try { await set(v); } catch (Exception e) { Say?.Invoke(e.Message); } };
         }
         return p;
     }
@@ -84,9 +101,12 @@ static class Kit
     /// <summary>One setting: what it is, what it means, and the control, on a shared baseline.</summary>
     public static FrameworkElement Row(string title, string? about, UIElement? right, Brush? tone = null)
     {
-        var g = new Grid { Margin = new(0, 0, 0, 0) }; g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); var l = Stack(Text(title, 17, tone ?? Ice)); if (about is { Length: > 0 }) l.Children.Add(Text(about, 14.5, Mist).Gap(t: 1)); l.Margin = new(0, 13, 36, 13); g.Children.Add(l);
-        if (right != null) { if (right is FrameworkElement f) { f.VerticalAlignment = VerticalAlignment.Top; f.Margin = new(0, right is TextBlock ? 13 : 10, 0, 10); } Grid.SetColumn(right, 1); g.Children.Add(right); }
-        return new Border { Child = g, BorderBrush = Line, BorderThickness = new(0, 0, 0, 1) };
+        var n = ++Rows; var g = new Grid { Margin = new(0, 0, 0, 0) }; g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var l = Stack(Text(title, 17, tone ?? Ice)); if (about is { Length: > 0 }) l.Children.Add(Text(about, 14.5, B(0xB9, 0xC2, 0xCA)).Gap(t: 1)); l.Margin = new(0, 13, 36, 13); Grid.SetColumn(l, 1); g.Children.Add(l);
+        if (Look is "file" or "wall") { var no = Text(Look == "file" ? $"{n}" : $"{n:00}", Look == "file" ? 22 : 12.5, Look == "file" ? Signal : Faint); no.Width = Look == "file" ? 34 : 30; no.Margin = new(0, Look == "file" ? 9 : 16, 0, 0); g.Children.Add(no); }
+        if (right != null) { if (right is FrameworkElement f) { f.VerticalAlignment = VerticalAlignment.Top; f.Margin = new(0, right is TextBlock ? 13 : 10, 0, 10); } Grid.SetColumn(right, 2); g.Children.Add(right); }
+        if (Look == "file") return new Border { Child = g, BorderBrush = A(0x22, 0xFF, 0xFF, 0xFF), BorderThickness = new(0, 0, 0, 1) };
+        return new Border { Child = g, Background = A(0x10, 0xFF, 0xFF, 0xFF), BorderBrush = A(0x1E, 0xFF, 0xFF, 0xFF), BorderThickness = new(1), CornerRadius = new(Look == "wall" ? 12 : 16), Padding = new(18, 0, 16, 0), Margin = new(0, 0, 0, 10) };
     }
     public static TextBlock Head(string s) => Text(s, 23, Ice, FontWeights.Medium).Gap(t: 30, b: 6);
 }

@@ -18,6 +18,12 @@ public sealed class Db : IDisposable
         Migrate();
     }
 
+    /// <summary>For what is only a record, such as the conversation so far: a damaged table must never stop the answer itself.
+    /// Returns the error, or null when it worked.</summary>
+    public Exception? Try(Action a) { try { a(); return null; } catch (SqliteException e) { return e; } }
+    /// <summary>Whether SQLite finds the file sound. Quick; reads every page once.</summary>
+    public bool Sound() { try { return Scalar("PRAGMA quick_check") as string == "ok"; } catch (SqliteException) { return false; } }
+
     void Migrate()
     {
         var v = Convert.ToInt32(Scalar("PRAGMA user_version"));

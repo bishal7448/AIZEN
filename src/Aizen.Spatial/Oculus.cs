@@ -62,7 +62,7 @@ public sealed class Oculus(Engine e)
         if (_boot >= 0 && _boot < .02f) return;
         float back = _relax < 0 ? 0 : 1 - Mo.Ease(_relax / Cue.RelaxLock), flood = _deep >= 0 ? Mo.Sat((_deep - Cue.Unlock) / .62f) : Mo.Sat(back * 1.6f), duo = _duo.V;
         e.Sweep = 9; e.Crimson = Red = flood * Mo.Mix(1, _lead.V, duo);
-        if (Wall is { } w) { OnWall(w); return; }
+        if (Wall is { } w) { if (!Below) OnWall(w); if (Hud) return; }   // outside the cockpit the two on the picture run beside the small eye
         if (duo < .005f) { One(flood, 1, true, back); return; }
         // Side by side: AIZEN on the left, EREN on the right. The one speaking or thinking is lit; the other dims to 40 %.
         var keep = e.World; var ka = e.Alpha; float sc = 1 - .50f * duo, off = R.V * .80f * duo;
@@ -139,7 +139,9 @@ public sealed class Oculus(Engine e)
         if (_voice.V > .01f && k > .5f) { float sz = r * 4.4f; e.Quad(Fx.Voice, X.V - sz / 2, Y.V - sz / 2, sz, sz, Tone.Ice, new(r * 1.15f, r * .62f, Mine ? 0 : 1, _voice.V), new(sz, 0, 0, 0), z: 8 * s); }
     }
 
-    /// <summary>Set while the cockpit is open and the desktop shows the owner's eye picture: AIZEN then lives in one of its eyes and EREN in the other.</summary>
+    /// <summary>Set while the desktop shows the owner's eye picture: AIZEN then lives in one of its eyes and EREN in the other. In the cockpit they are the only eye; elsewhere the small eye stays too.</summary>
+    /// <summary>Set when the two on the picture are drawn first, under AIZEN's windows, by <see cref="Under"/>.</summary>
+    public bool Below; public void Under() { if (Wall is { } w) OnWall(w); }
     public Paper? Wall; public float LitA { get; private set; } = 1; public float LitE { get; private set; } = .4f;
     /// <summary>Where each wall eye's frame opens (turns, clockwise from up), worked out from where the eye sits, for the readouts drawn by the app.</summary>
     public (float F0, float F1, float Tight) Frame(int i) => i == 0 ? _fa : _fb;
@@ -178,6 +180,13 @@ public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, 
     /// <summary>The desktop's own picture, as Windows reports it.</summary>
     public static string Desktop() { var s = new System.Text.StringBuilder(520); return SystemParametersInfoW(0x73, 520, s, 0) ? s.ToString() : ""; }
 
+    /// <summary>Whether the desktop shows this picture: the same file, or a copy of it set from somewhere else, such as the Photos app's "Set as background".</summary>
+    public static bool Same(string desktop, string pic)
+    {
+        if (desktop.Length == 0 || !File.Exists(desktop)) return false; if (string.Equals(Path.GetFullPath(desktop), Path.GetFullPath(pic), StringComparison.OrdinalIgnoreCase)) return true;
+        try { var a = new FileInfo(desktop); var b = new FileInfo(pic); if (a.Length != b.Length) return false; using var x = File.OpenRead(desktop); using var y = File.OpenRead(pic); return System.Security.Cryptography.SHA256.HashData(x).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(y)); }
+        catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+    }
     /// <summary>How Windows places a picture of iw by ih on a w by h screen, from the owner's own "Choose a fit": scale across and down, and where its corner lands.</summary>
     public static (float Kx, float Ky, float Ox, float Oy) Fit(float iw, float ih, float w, float h)
     {
@@ -254,7 +263,7 @@ public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, 
             try
             {
                 using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(json)); var r = d.RootElement; var pic = Path.GetFullPath(Path.Combine(dir, r.GetProperty("image").GetString()!));
-                if (!File.Exists(pic) || !any && !string.Equals(Path.GetFullPath(Desktop() is { Length: > 0 } s ? s : "."), pic, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!File.Exists(pic) || !any && !Same(Desktop(), pic)) continue;
                 float iw = r.GetProperty("width").GetSingle(), ih = r.GetProperty("height").GetSingle(); var eyes = r.GetProperty("eyes");
                 var raw = Enumerable.Range(0, 2).Select(i => (eyes[i].GetProperty("x").GetSingle(), eyes[i].GetProperty("y").GetSingle(), eyes[i].GetProperty("r").GetSingle(), eyes[i].GetProperty("pupil").GetSingle())).ToArray();
                 var at = Snap(pic, raw); var (kx, ky, ox, oy) = Fit(iw, ih, w, h); float kr = MathF.Sqrt(kx * ky);

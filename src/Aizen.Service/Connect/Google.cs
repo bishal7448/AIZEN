@@ -12,7 +12,8 @@ using Aizen.Core.Store;
 namespace Aizen.Service;
 
 /// <summary>
-/// Sign-in with the owner's own Google client, in their own browser (OAuth for installed apps, PKCE, loopback address).
+/// Sign-in with Google in the owner's own browser (OAuth for installed apps, PKCE, loopback address), with the client this copy of
+/// AIZEN ships, or the owner's own if they added one.
 /// AIZEN never sees a password. Read-only access is asked for unless the owner turns on drafting.
 /// </summary>
 public sealed class GoogleAccount(Kernel k, string? test = null)
@@ -23,18 +24,21 @@ public sealed class GoogleAccount(Kernel k, string? test = null)
 
     string Root(string host) => test ?? "https://" + host;
     string[] Wanted => k.Settings.Flag("google.drafts") ? [Mail, Compose, Cal, DriveMeta, OwnFiles, Tube] : [Mail, Cal, DriveMeta, OwnFiles, Tube];
+    /// <summary>The owner's own client when they added one, otherwise the one shipped with AIZEN.</summary>
+    string? Client => k.Secrets.Get("google.client") ?? Shipped.Google; string? ClientSecret => k.Secrets.Has("google.client") ? k.Secrets.Get("google.secret") : Shipped.GoogleSecret;
+    public bool Ready => Client != null;
     public bool Has(string scope) => (k.Secrets.Get("google.scopes") ?? "").Split(' ').Contains(scope);
-    public string? Missing(string scope) => !k.Secrets.Has("google.client") ? "Needs your Google client ID. See docs/INTEGRATIONS.md." : !k.Secrets.Has("google.refresh") ? "Needs you to sign in to Google." : !Has(scope) ? "This permission wasn't granted at sign-in." : null;
+    public string? Missing(string scope) => Client == null ? "Sign-in with Google isn't set up in this copy of AIZEN. Add your own client under Advanced." : !k.Secrets.Has("google.refresh") ? "Needs you to sign in to Google." : !Has(scope) ? "This permission wasn't granted at sign-in." : null;
 
     /// <summary>Opens the browser for consent and waits for Google to come back. Returns what was granted.</summary>
     public async Task<string[]> SignIn(Action<string> open, CancellationToken c)
     {
-        var id = k.Secrets.Get("google.client") ?? throw new Refused("Add your Google client ID first.", true);
+        var id = Client ?? throw new Refused("Sign-in with Google isn't set up in this copy of AIZEN. Add your own client under Advanced.", true);
         var verifier = B64(RandomNumberGenerator.GetBytes(48)); var state = B64(RandomNumberGenerator.GetBytes(24));
         using var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); var back = $"http://127.0.0.1:{((IPEndPoint)l.LocalEndpoint).Port}/";
         open($"{Root("accounts.google.com")}/o/oauth2/v2/auth?" + Query(new()
         {
-            ["client_id"] = id, ["redirect_uri"] = back, ["response_type"] = "code", ["scope"] = string.Join(' ', Wanted), ["state"] = state, ["access_type"] = "offline", ["prompt"] = "consent",
+            ["client_id"] = id, ["redirect_uri"] = back, ["response_type"] = "code", ["scope"] = string.Join(' ', ["openid", "email", .. Wanted]), ["state"] = state, ["access_type"] = "offline", ["prompt"] = "consent",
             ["code_challenge"] = B64(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))), ["code_challenge_method"] = "S256",
         }));
         using var t = CancellationTokenSource.CreateLinkedTokenSource(c); t.CancelAfter(TimeSpan.FromMinutes(5)); string? code = null;
@@ -52,12 +56,20 @@ public sealed class GoogleAccount(Kernel k, string? test = null)
         }
         var d = await Token(new() { ["code"] = code, ["code_verifier"] = verifier, ["redirect_uri"] = back, ["grant_type"] = "authorization_code" }, c);
         if (d.Str("refresh_token") is not { } keep) throw new Refused("Google didn't allow staying signed in.", true);
-        k.Secrets.Set("google.refresh", keep); k.Secrets.Set("google.scopes", d.Str("scope") ?? ""); k.Events.Publish("secret.changed", new { name = "google" }, Origin.Owner, "google"); return (d.Str("scope") ?? "").Split(' ');
+        k.Secrets.Set("google.refresh", keep); k.Secrets.Set("google.scopes", d.Str("scope") ?? ""); k.Settings.Set("google.email", Email(d.Str("id_token")) ?? "", Origin.Owner); k.Events.Publish("secret.changed", new { name = "google" }, Origin.Owner, "google"); return (d.Str("scope") ?? "").Split(' ');
+    }
+
+    /// <summary>The address the owner signed in with, from the ID token Google sent straight back over HTTPS, so it needs no checking here.</summary>
+    static string? Email(string? idToken)
+    {
+        var p = idToken?.Split('.'); if (p is not { Length: 3 }) return null;
+        try { var s = p[1].Replace('-', '+').Replace('_', '/'); s = s.PadRight(s.Length + (4 - s.Length % 4) % 4, '='); using var j = JsonDocument.Parse(Convert.FromBase64String(s)); return j.RootElement.TryGetProperty("email", out var e) ? e.GetString() : null; }
+        catch (Exception e) when (e is FormatException or JsonException) { return null; }
     }
 
     async Task<JsonElement> Token(Dictionary<string, string> f, CancellationToken c)
     {
-        f["client_id"] = k.Secrets.Get("google.client")!; if (k.Secrets.Get("google.secret") is { } s) f["client_secret"] = s;
+        f["client_id"] = Client ?? throw new Refused("Please sign in to Google.", true); if (ClientSecret is { } s) f["client_secret"] = s;
         var d = await Api.Call("Google", HttpMethod.Post, Root("oauth2.googleapis.com") + "/token", null, new FormUrlEncodedContent(f), c);
         _token = d.Str("access_token"); _until = k.Clock.Now.AddSeconds((d.Num("expires_in") ?? 3600) - 90); return d;
     }
@@ -72,7 +84,7 @@ public sealed class GoogleAccount(Kernel k, string? test = null)
     /// <summary>Forgets the account here and asks Google to cancel the permission too.</summary>
     public async Task SignOut(CancellationToken c)
     {
-        var t = k.Secrets.Get("google.refresh"); k.Secrets.Remove("google.refresh"); k.Secrets.Remove("google.scopes"); _token = null;
+        var t = k.Secrets.Get("google.refresh"); k.Secrets.Remove("google.refresh"); k.Secrets.Remove("google.scopes"); k.Settings.Set("google.email", "", Origin.Owner); _token = null;
         if (t != null) try { await Api.Call("Google", HttpMethod.Post, Root("oauth2.googleapis.com") + "/revoke", null, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = t }), c); } catch (Exception e) when (e is HttpRequestException or Refused) { Log.Info("revoke: " + e.Message); }
         k.Events.Publish("secret.changed", new { name = "google" }, Origin.Owner, "google");
     }
@@ -177,8 +189,8 @@ public sealed class GitHub(Kernel k, string? test = null) : Connector(k), IGives
 {
     string _now = "";
     public override string Id => "github"; public override string Name => "GitHub";
-    public override (string, string)[] Abilities => [("see issues and pull requests assigned to you", "fine-grained token, read-only")];
-    public override string? Missing() => K.Secrets.Has("github") ? null : "Needs a read-only GitHub token.";
+    public override (string, string)[] Abilities => [("see issues and pull requests assigned to you", "AIZEN only reads them")];
+    public override string? Missing() => K.Secrets.Has("github") ? null : "Needs you to sign in to GitHub.";
     Task<JsonElement> Get(string p, CancellationToken c) { K.Usage.Add(Id); return Api.Call(Name, HttpMethod.Get, (test ?? "https://api.github.com") + p, K.Secrets.Get("github"), null, c); }
     public override async Task<string> Sync(CancellationToken c)
     {

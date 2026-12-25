@@ -24,16 +24,28 @@ public abstract class Panel(Engine e, Words w)
     public float Zoom = 1;
     public (float X, float Y, float W, float H) Bounds => (X.V, Y.V, W * Zoom, H * Zoom);
 
+    /// <summary>A window that is the whole screen: it doesn't fly out of the eye on a rail but rises into place, and arranges everything itself.</summary>
+    public bool Stage;
+    /// <summary>The look the owner chose for results, which every window wears: reel, wall, file, or classic for the original sheets.</summary>
+    public static string Look = "reel"; protected static bool Glassy => Look is "reel" or "wall" or "file";
+    /// <summary>Opened while an app was in front, because it was asked for there, so it is drawn over that app.</summary>
+    public bool Over;
     public void Draw()
     {
-        if (Age < 0) return; _out = Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .32f); float rail = Mo.Seat(Age, Cue.Lock, Cue.Lock), glass = Mo.Out((Age - Cue.Lock) / (Cue.Glass - Cue.Lock + .12f)) * (Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .24f)), away = 1 - rail; if (Leaving > .16f) away = Mo.Ease((Leaving - .16f) / .18f) * .55f;
+        if (Age < 0) return;
+        if (Stage)
+        {
+            float fin = Still ? 1 : Mo.Out(Age / .45f), fout = Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .32f); E.Layer(); E.Alpha = fin * fout;
+            E.World = Matrix4x4.CreateScale(Zoom, Zoom, 1) * Matrix4x4.CreateTranslation(X.V, Y.V, (1 - fin) * 70 + (1 - fout) * 50);
+            Touches.Clear(); Paint(); Close(); E.World = Matrix4x4.Identity; E.Alpha = 1; return;
+        } _out = Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .32f); float rail = Mo.Seat(Age, Cue.Lock, Cue.Lock), glass = Mo.Out((Age - Cue.Lock) / (Cue.Glass - Cue.Lock + .12f)) * (Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .24f)), away = 1 - rail; if (Leaving > .16f) away = Mo.Ease((Leaving - .16f) / .18f) * .55f;
         float yaw = Still ? 0 : Yaw * (1 - _focus.V), knock = Still ? 0 : Mo.Knock(Age, Cue.Lock) + .5f * Mo.Knock(Age, Cue.Glass); var c = new Vector2(X.V + W / 2, Y.V + H / 2); var railX = Right ? W : 0; var from = Vector2.Lerp(new(X.V + railX, Y.V + H / 2), Origin, away);
         E.Layer(); E.Alpha = Leaving > .18f ? 1 - Mo.Sat((Leaving - .18f) / .14f) : 1;
         E.World = Matrix4x4.CreateScale(Zoom, Zoom, 1) * Matrix4x4.CreateTranslation(-railX, -H / 2, 0) * Matrix4x4.CreateScale(Mo.Mix(1, .35f, away)) * Matrix4x4.CreateRotationX(away * 1.1f) * Matrix4x4.CreateRotationZ((Right ? 1 : -1) * away * .9f) * Matrix4x4.CreateTranslation(railX - W / 2, 0, 0) * Matrix4x4.CreateRotationX(Still ? 0 : Pitch * (1 - _focus.V)) * Matrix4x4.CreateRotationY(yaw + knock * .012f * (Right ? -1 : 1)) * Matrix4x4.CreateTranslation(from.X - railX + W / 2 + Drift.X * (1 - _focus.V), from.Y + Drift.Y * (1 - _focus.V), away * -260 - _lift.V * 40 + knock * 8);
         if (Framed)
         {
-            if (glass > 0) E.Quad(Fx.Glass, 0, 0, W, H, Tone.Ice, new(glass, Right ? 1 : 0, _dense.V + .08f * _focus.V, 26), new(W, H, Thin, Mo.Sat(1.4f - (Age - Cue.Lock) / .5f)));
-            Rail(railX, rail);
+            if (Glassy) { if (glass > 0) E.Quad(Fx.Card, -26, -26, W + 52, H + 52, Accent.Al(glass), new(Look == "reel" ? .14f : 0, 1, .22f + .2f * _focus.V, .6f), new(W, H, Look == "file" ? 18 : 24, 26), new(.12f + .25f * _focus.V, 0, 0, 3), z: 2); }
+            else { if (glass > 0) E.Quad(Fx.Glass, 0, 0, W, H, Tone.Ice, new(glass, Right ? 1 : 0, _dense.V + .08f * _focus.V, 26), new(W, H, Thin, Mo.Sat(1.4f - (Age - Cue.Lock) / .5f))); Rail(railX, rail); }
         }
         Touches.Clear(); var keep = E.Alpha; E.Alpha *= Leaving < 0 ? 1 : 1 - Mo.Ease(Leaving / .16f); Paint(); Close(); E.Alpha = keep; E.World = Matrix4x4.Identity; E.Alpha = 1;
     }
@@ -71,7 +83,8 @@ public abstract class Panel(Engine e, Words w)
     protected bool Button(string id, string label, float x, float y, float w, float h, float delay = 0, bool on = false, Vector4? tone = null)
     {
         var q = Show(delay, .35f); if (q <= 0) return false; var hot = Hover && In(x, y, w, h); var down = hot && Pressed == id; var c = tone ?? Accent; Touches.Add(new(id, x, y, w, h)); var k = E.Alpha; E.Alpha *= q;
-        E.Quad(Fx.Glass, x, y + (1 - q) * 8, w, h, Tone.Ice, new(1, 0, .55f, 8), new(w, h, 1, 0), new(on ? .80f : hot ? .42f : .12f, on || hot ? .95f : .42f, 0, 0), z: down ? 2 : hot ? -8 : -2); if (tone is { } tn) Line(x + 1, y + h - 1.5f, x + w - 9, y + h - 1.5f, 2.2f, tn, .3f, z: -9);
+        if (Glassy) { float r = Look == "file" ? h / 2 : Look == "wall" ? 12 : 14, m = on || hot ? 14 : 2; E.Quad(Fx.Card, x - m, y + (1 - q) * 8 - m, w + 2 * m, h + 2 * m, c, new(on ? .55f : hot ? .30f : .04f, 1, on ? .65f : hot ? .45f : .24f, .5f), new(w, h, r, m), new(on ? .35f : hot ? .2f : 0, 0, 0, 3), z: down ? 2 : hot ? -8 : -2); }
+        else E.Quad(Fx.Glass, x, y + (1 - q) * 8, w, h, Tone.Ice, new(1, 0, .55f, 8), new(w, h, 1, 0), new(on ? .80f : hot ? .42f : .12f, on || hot ? .95f : .42f, 0, 0), z: down ? 2 : hot ? -8 : -2); if (tone is { } tn) Line(x + 1, y + h - 1.5f, x + w - 9, y + h - 1.5f, 2.2f, tn, .3f, z: -9);
         var fit = Math.Clamp((w - 10) / Math.Max(1, T.Set(label, Role.Label, 14, 600, 1).W), .78f, 1); var b = T.Set(label, Role.Label, 14 * fit, w, 1, center: true); E.Quad(Fx.Text, x - Words.Pad, y + (h - b.H) / 2 - Words.Pad + (1 - q) * 8, b.TexW, b.TexH, on || hot ? Tone.Ice : Tone.Mist, new(1, .2f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: hot ? -9 : -3); E.Alpha = k; return hot;
     }
     protected void Head(string s, string? right = null) { Text(s, Role.Title, 15, Right ? 50 : 24, 14, W - 120, Tone.Ice, 0, 1, z: -14); var hq = Show(0, .5f); float ha = Right ? 18 : 22; Line(ha, 40, W - 22, 40, 1, Accent.Al(.30f * hq), 0, hq); Line(ha, 40, ha + 46, 40, 2, Ink.Al(hq), .45f, hq); if (Demo) Text("Demo data", Role.Label, 13.5f, Right ? W - 120 - 20 : W - 60 - 110, 15, 110, Tone.Amber.Al(.95f), .1f, 1, right: true); else if (right != null) Text(right, Role.Label, 14, Right ? W - 180 : W - 60 - 150, 15, Right ? 160 : 150, Tone.Faint, .1f, 1, right: true); }

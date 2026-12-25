@@ -13,7 +13,7 @@ public interface IVoice
 {
     /// <summary>Says something aloud. Completes when it has been said, interrupted or declined.</summary>
     Task Say(string text, string lang, CancellationToken c = default);
-    void Hush();
+    void Hush([System.Runtime.CompilerServices.CallerMemberName] string by = "");
     Task Listen();
     object Status();
     /// <summary>Talks through the open explainer window, from one place to the end, pointing as it goes.</summary>
@@ -21,7 +21,9 @@ public interface IVoice
     /// <summary>Lets go of the offline voice and hearing, so their files can be changed.</summary>
     void Release() { }
     /// <summary>Stops talking through it; the window stays.</summary>
-    void Pause() { }
+    void Pause([System.Runtime.CompilerServices.CallerMemberName] string by = "") { }
+    /// <summary>Closes the microphone, the name included, until the owner opens it again with the hotkey. Not kept across restarts.</summary>
+    void Deaf() { }
 }
 
 /// <summary>Everything that exists once. Each part can be tested alone; this only introduces them to each other.</summary>

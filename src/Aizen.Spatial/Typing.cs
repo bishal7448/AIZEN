@@ -43,8 +43,9 @@ public sealed partial class App
     void Bar()
     {
         if (_bar.V < .01f) return; var (x, y) = BarAt; float q = Mo.Out(_bar.V), h = BarH, tx = x + BarPad, ty = y + 16; _e.Layer();
-        _e.Quad(Fx.Glass, x, y, BarW, h, Tone.Ice.Al(_bar.V), new(q, 2, .94f, 14), new(BarW, h, 1, 1 - _bar.V));
-        _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(BarW * q, 18, 1) * Matrix4x4.CreateTranslation(x + BarW * (1 - q) / 2, y + h, -3), Accent.Al(_bar.V), new(1, .45f, 0, 0), new(BarW, 18, 2.4f, 0));
+        if (_results is "reel" or "wall" or "file") { var tq = Mo.Out(q); _e.Quad(Fx.Card, x - 26, y - 26, BarW + 52, h + 52, Accent.Al(_bar.V * tq), new(.12f, 1, .55f, .6f), new(BarW, h, _results == "file" ? 14 : 18, 26), new(.22f, 0, 0, 3)); }
+        else _e.Quad(Fx.Glass, x, y, BarW, h, Tone.Ice.Al(_bar.V), new(q, 2, .94f, 14), new(BarW, h, 1, 1 - _bar.V));
+        if (_results is not ("reel" or "wall")) _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(BarW * q, 18, 1) * Matrix4x4.CreateTranslation(x + BarW * (1 - q) / 2, y + h, -3), Accent.Al(_bar.V), new(1, .45f, 0, 0), new(BarW, 18, 2.4f, 0));
         var b = _typed.Length == 0 ? _t.Set("Type what you need. Enter sends it, Esc closes.", Role.Body, 17, BarW - 2 * BarPad, 1) : _t.Set(_typed, Role.Title, 20, BarW - 2 * BarPad, BarLines);
         _e.Quad(Fx.Text, tx - Words.Pad, ty - Words.Pad, b.TexW, b.TexH, (_typed.Length == 0 ? Tone.Faint : Tone.Ice).Al(_bar.V), new(1, .45f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -2);
         // The caret doesn't blink: a blinking one would redraw the screen all the time.

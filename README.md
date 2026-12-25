@@ -103,12 +103,17 @@ Without the internet: **Settings, Offline** downloads a voice, speech recognitio
 
 | Press | To |
 |---|---|
+| say "Aizen" | talk, at any time: it answers "Yes?" and listens until two minutes of silence |
 | `Ctrl+Alt+V` | talk; press again to stop |
 | `Ctrl+Alt+Space` | type (`Ctrl+Alt+I` if another program uses that) |
 | `Ctrl+Alt+H` | open or close the cockpit |
 | `Ctrl+Alt+X` | dismiss everything and stop speaking |
 | `Ctrl+Alt+Y` / `N` | yes or no when it asks for permission |
 | `Ctrl+Alt+End` | emergency stop, until you type `resume` |
+
+While it talks or listens you can say "stop" (it goes quiet and listens), "go to sleep" or "that's all" (back to waiting for its name), "stay in background" (the cockpit goes, the listening stays) and "stop listening" (the microphone closes until `Ctrl+Alt+V`). These are heard on your PC, without the internet.
+
+The cockpit appears only over the desktop: when an app is in front, AIZEN keeps to the small eye in the corner.
 
 Things to try: "what's my plan today", "add a task: edit the video by Friday", "explain black holes visually", "open Notepad", "find my invoice", "remember that I film on Sundays". English, Hindi and Hinglish work.
 

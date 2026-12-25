@@ -100,40 +100,102 @@ public sealed class Mic(Func<string?> device) : IMic
 
 public interface ISpeaker : IDisposable { void Play(float[] samples); void Cut(); Task Drained(); bool Playing { get; } float Level { get; }
     /// <summary>Seconds of speech still waiting to be heard.</summary>
-    double Queued => 0; }
+    double Queued => 0;
+    /// <summary>Nothing more is coming for this reply, so whatever is left is played now, without waiting for more.</summary>
+    void End() { } }
 
-/// <summary>Speech output at 24 kHz with 60 ms of buffering, so an interruption is silent almost at once.</summary>
-public sealed class Speaker(Func<string?> device, Func<double> volume) : ISpeaker
+/// <summary>
+/// Keeps speech from breaking up when it arrives in bursts, as it does over the internet. A reply is held back until some of it is
+/// stored (the owner's head start, 1.2 s unless they chose otherwise), so a late piece finds something still playing. If the store
+/// still runs dry, the pause is put at a quiet point between words rather than mid-word and lasts only until 0.6 s is stored again,
+/// and the next reply gets a longer head start, up to the most the owner allowed; replies that play cleanly bring it back down.
+/// A reply that is marked finished plays to its end without waiting. Not thread-safe: the speaker locks round it.
+/// </summary>
+public sealed class Smoother(int rate, Func<double> most, Func<double>? first = null)
 {
-    public const int Rate = 24000; readonly Queue<float> _q = new(); readonly object _gate = new(); Thread? _t; volatile bool _run; TaskCompletionSource _drained = Done();
+    float[] _b = new float[rate * 6]; int _head, _count, _playable = -1, _fadeIn; bool _ended = true, _holding, _stalled, _rough; double _target, _holdAt, _gapAt, _learned;
+    public double First { get => _first ?? first?.Invoke() ?? 1.2; set => _first = value; } double? _first; public double Low = .12, Refill = .6;
+    /// <summary>A pause the listener heard in the middle of a reply, in milliseconds.</summary>
+    public event Action<double>? Gap;
+    public int Count => _count; public bool Holding => _holding && !_ended; public bool Ended => _ended; public double Target => _target; public double Learned => _learned;
+
+    public void Push(ReadOnlySpan<float> s, double now)
+    {
+        if (s.Length == 0) return;
+        if (_ended && _count == 0) { if (!_rough) _learned = Math.Max(0, _learned - .1); _rough = false; _holding = true; _holdAt = now; _stalled = false; _target = Math.Clamp(Math.Max(First, _learned), .05, Math.Max(.05, most())); }
+        _ended = false;
+        if (_count + s.Length > _b.Length) { var n = new float[Math.Max(_b.Length * 2, _count + s.Length)]; for (int i = 0; i < _count; i++) n[i] = _b[(_head + i) % _b.Length]; _b = n; _head = 0; }
+        for (int i = 0; i < s.Length; i++) _b[(_head + _count + i) % _b.Length] = s[i]; _count += s.Length;
+    }
+    public void End() => _ended = true;
+    /// <summary>Drops everything, keeping 10 ms that fade out so it doesn't click.</summary>
+    public void Cut() { var keep = Math.Min(_count, rate / 100); for (int i = 0; i < keep; i++) _b[(_head + i) % _b.Length] *= 1 - i / (float)keep; _count = keep; _ended = true; _holding = _stalled = false; _playable = -1; }
+
+    /// <summary>Fills o with what should be heard now and returns how many samples it wrote; the rest is silence.</summary>
+    public int Pull(Span<float> o, double now)
+    {
+        if (_holding)
+        {
+            var late = now - _holdAt > _target + 1.5;
+            if (!(_ended || _count >= _target * rate || late)) return 0;
+            if (late && _count == 0) _ended = true;   // nothing came at all: the reply is over
+            _holding = false; _playable = -1; _fadeIn = rate / 200; if (_stalled) { _stalled = false; Gap?.Invoke((now - _gapAt) * 1000); }
+        }
+        if (_count == 0) { if (!_ended) Stall(now); return 0; }
+        int low = (int)(Low * rate);
+        if (!_ended && _count < o.Length + low) { if (_playable < 0) _playable = Quiet(); } else _playable = -1;
+        int n = Math.Min(o.Length, _count); if (_playable >= 0) n = Math.Min(n, _playable);
+        for (int i = 0; i < n; i++) { var x = _b[(_head + i) % _b.Length]; if (_fadeIn > 0) { x *= 1 - _fadeIn / (float)(rate / 200); _fadeIn--; } o[i] = x; }
+        _head = (_head + n) % _b.Length; _count -= n;
+        if (_playable >= 0) { _playable -= n; if (_playable <= 0) Stall(now); }
+        return n;
+    }
+    void Stall(double now) { _holding = _stalled = _rough = true; _holdAt = _gapAt = now; _playable = -1; _learned = Math.Min(Math.Max(.05, most()), Math.Max(_learned, First) * 1.4 + .2); _target = Math.Min(Refill, Math.Max(.05, most())); }
+    /// <summary>How far to play before pausing: up to the last quiet moment in what is stored. Where there is none, the end fades out.</summary>
+    int Quiet()
+    {
+        int w = rate / 100;
+        for (int s = _count - w; s >= 0; s -= w / 2) { double e = 0; for (int i = 0; i < w; i++) e += Math.Abs(_b[(_head + s + i) % _b.Length]); if (e / w < .008) return s + w / 2; }
+        var f = Math.Min(_count, rate / 200); for (int i = 0; i < f; i++) _b[(_head + _count - f + i) % _b.Length] *= 1 - i / (float)f; return _count;
+    }
+}
+
+/// <summary>Speech output at 24 kHz with 60 ms of device buffering, so an interruption is silent almost at once, behind a <see cref="Smoother"/> so it doesn't break up.</summary>
+public sealed class Speaker(Func<string?> device, Func<double> volume, Func<double>? head = null) : ISpeaker
+{
+    public const int Rate = 24000; readonly object _gate = new(); Thread? _t; volatile bool _run; TaskCompletionSource _drained = Done(); readonly Smoother _s = new(Rate, () => Math.Clamp(Math.Max(2.5, (head?.Invoke() ?? 1.2) * 2), .3, 5), head); static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     static TaskCompletionSource Done() { var t = new TaskCompletionSource(); t.SetResult(); return t; }
-    public bool Playing { get { lock (_gate) return _q.Count > 0 || !_drained.Task.IsCompleted; } } public float Level { get; private set; } public event Action<float>? Levelled; public bool Duck { get; set; }
+    static double Now => Clock.Elapsed.TotalSeconds;
+    public bool Playing { get { lock (_gate) return _s.Count > 0 || _s.Holding || !_drained.Task.IsCompleted; } } public float Level { get; private set; } public event Action<float>? Levelled; public bool Duck { get; set; }
+    public event Action<double>? Gap { add { lock (_gate) _s.Gap += value; } remove { lock (_gate) _s.Gap -= value; } }
     public Task Drained() { lock (_gate) return _drained.Task; }
-    public double Queued { get { lock (_gate) return _q.Count / (double)Rate; } }
+    public double Queued { get { lock (_gate) return _s.Count / (double)Rate; } }
     public void Play(float[] s)
     {
-        lock (_gate) { if (_drained.Task.IsCompleted) _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); foreach (var x in s) _q.Enqueue(x); if (_run) return; _run = true; }
+        lock (_gate) { if (_drained.Task.IsCompleted) _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); _s.Push(s, Now); if (_run) return; _run = true; }
         _t = new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "speaker" }; _t.SetApartmentState(ApartmentState.MTA); _t.Start();
     }
+    public void End() { lock (_gate) _s.End(); }
     /// <summary>Drops everything queued, with a very short fade so it doesn't click.</summary>
-    public void Cut() { lock (_gate) { if (_q.Count > 240) { var head = _q.Take(240).ToArray(); _q.Clear(); for (int i = 0; i < 240; i++) _q.Enqueue(head[i] * (1 - i / 240f)); } } }
+    public void Cut() { lock (_gate) _s.Cut(); }
 
     void Loop()
     {
         try
         {
-            var (c, _) = Wasapi.Open(0, Rate, 60, device()); using var ev = new AutoResetEvent(false); c.SetEvent(ev.SafeWaitHandle.DangerousGetHandle()); c.GetBufferSize(out var size); var r = Wasapi.Service<Wasapi.IRender>(c); Marshal.ThrowExceptionForHR(c.Start()); var quiet = 0; var buf = new short[size]; float duck = 1;
+            var (c, _) = Wasapi.Open(0, Rate, 60, device()); using var ev = new AutoResetEvent(false); c.SetEvent(ev.SafeWaitHandle.DangerousGetHandle()); c.GetBufferSize(out var size); var r = Wasapi.Service<Wasapi.IRender>(c); Marshal.ThrowExceptionForHR(c.Start()); var quiet = 0; var buf = new short[size]; var f = new float[size]; float duck = 1;
             while (true)
             {
-                ev.WaitOne(100); c.GetPadding(out var used); var n = (int)(size - used); if (n <= 0) continue; double e = 0; int got = 0; var v = (float)Math.Clamp(volume(), 0, 1);
-                lock (_gate) { for (; got < n && _q.Count > 0; got++) { duck += ((Duck ? .25f : 1) - duck) * .002f; var x = _q.Dequeue() * v * duck; e += x * x; buf[got] = (short)(Math.Clamp(x, -1, 1) * 32767); } if (got == 0 && quiet >= size && !_drained.Task.IsCompleted) _drained.TrySetResult(); }
+                ev.WaitOne(100); c.GetPadding(out var used); var n = (int)(size - used); if (n <= 0) continue; double e = 0; int got; var v = (float)Math.Clamp(volume(), 0, 1);
+                lock (_gate) { got = _s.Pull(f.AsSpan(0, n), Now); if (got == 0 && quiet >= size && !_s.Holding && _s.Count == 0 && !_drained.Task.IsCompleted) _drained.TrySetResult(); }
+                for (int i = 0; i < got; i++) { duck += ((Duck ? .25f : 1) - duck) * .002f; var x = f[i] * v * duck; e += x * x; buf[i] = (short)(Math.Clamp(x, -1, 1) * 32767); }
                 Array.Clear(buf, got, n - got); if (r.Get((uint)n, out var p) != 0) throw new COMException("The speakers went away."); Marshal.Copy(buf, 0, p, n); r.Release((uint)n, 0);
                 Level = got > 0 ? (float)Math.Sqrt(e / got) : 0; Levelled?.Invoke(Level); quiet = got > 0 ? 0 : quiet + n;
-                if (quiet > Rate * 4) { lock (_gate) if (_q.Count == 0) { _run = false; break; } } // no silent stream is left open
+                if (quiet > Rate * 4) { lock (_gate) if (_s.Count == 0 && !_s.Holding) { _run = false; break; } } // no silent stream is left open
             }
             c.Stop();
         }
-        catch (Exception e) { Log.Error("speaker", e); lock (_gate) { _run = false; _q.Clear(); _drained.TrySetResult(); } Level = 0; }
+        catch (Exception e) { Log.Error("speaker", e); lock (_gate) { _run = false; _s.Cut(); _drained.TrySetResult(); } Level = 0; }
     }
     public void Dispose() => Cut();
 }

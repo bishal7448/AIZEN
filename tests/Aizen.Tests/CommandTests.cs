@@ -56,6 +56,12 @@ public class CommandTests
     [InlineData("add visual effects to my task list", null)] [InlineData("open visual studio code", null)] [InlineData("who was Mahatma Gandhi", null)] [InlineData("remind me to improve the visuals tomorrow", null)]
     public void Asking_for_something_visual_opens_the_explainer(string said, string? topic) { var i = Router.Read(said); if (topic == null) Assert.NotEqual("explain", i?.Name); else { Assert.Equal("explain", i?.Name); Assert.Equal(topic.Normalize(), i!["topic"]); } }
 
+    [Theory]
+    [InlineData("tell me something about SpaceX and show the result", "SpaceX")] [InlineData("show me details about the Taj Mahal", "Taj Mahal")] [InlineData("show me something about black holes", "black holes")]
+    [InlineData("tell me about Isaac Newton and show it", "Isaac Newton")] [InlineData("show me the results for RTX 5060", "RTX 5060")] [InlineData("SpaceX ke baare mein dikhao", "SpaceX")]
+    [InlineData("who was Mahatma Gandhi", null)] [InlineData("tell me about SpaceX", null)] [InlineData("show me my tasks", null)] [InlineData("show me the details of my day", null)] [InlineData("show desktop", null)]
+    public void Asking_to_be_shown_opens_the_explainer(string said, string? topic) { var i = Router.Read(said); if (topic == null) Assert.NotEqual("explain", i?.Name); else { Assert.Equal("explain", i?.Name); Assert.Equal(topic, i!["topic"]); } }
+
     [Fact]
     public void The_details_are_heard_too()
     {

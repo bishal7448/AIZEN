@@ -9,6 +9,10 @@ if (args[0] == "subs") { await Aizen.VoiceLab.Subs.Run(args[1]); return; }
 if (args[0] == "talk") { await Aizen.VoiceLab.Talking.Run(args[1]); return; }
 if (args[0] == "spell") { await Aizen.VoiceLab.Spell.Run(args[1], args.Length > 2 ? args[2] : "aizen"); return; }
 if (args[0] == "topic") { await Aizen.VoiceLab.Topics.Run(args[1], args[2..]); return; }
+if (args[0] == "answer") { await Aizen.VoiceLab.Answering.Run(); return; }
+if (args[0] == "hear") { await Aizen.VoiceLab.Hear.Run(args[1..]); return; }
+if (args[0] == "cost") { Aizen.VoiceLab.Cost.Run(); return; }
+if (args[0] == "orders") { await Aizen.VoiceLab.Orders.Run(args.Contains("deaf"), args.Contains("tail")); return; }
 if (args[0] == "wake") { await Aizen.VoiceLab.Calling.Run(args[1]); return; }
 if (args[0] == "hearing") { await Aizen.VoiceLab.Hearing.Run(args[1], args.Length > 2); return; }
 var K = Path.Combine(Paths.Models, "audio", "kokoro-multi-lang-v1_0") + "\\"; var ph = new Phonemes(K + "lexicon-gb-en.txt", K + "tokens.txt");

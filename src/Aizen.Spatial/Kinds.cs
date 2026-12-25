@@ -65,67 +65,6 @@ public sealed class Knowledge(Engine e, Words w) : Panel(e, w)
     }
 }
 
-/// <summary>
-/// A topic explained: photographs standing in front of the glass, its facts below them under tabs, and one card lit at a
-/// time, the one AIZEN is talking about and its pointer rests on.
-/// </summary>
-public sealed class GuidePanel(Engine e, Words w) : Panel(e, w)
-{
-    public override string Id => "guide"; public override string Name => "Explainer"; public Guide G = new("", null, [], []); public int Tab, Card = -1; public float Room = 1000; public bool Talking;
-    const float Edge_ = 30, Gap = 12; float _ph, _y0, _tabs, _cards, _since = -9; Spring _tall = new(0, 11, 1), _lit = new(0, 12, .9f); readonly List<(float X, float Y, float W, float H)> _at = [];
-    GuideCard[] Cards => G.Tabs.Length > Tab ? G.Tabs[Tab].Cards : [];
-    protected override bool Live => Age - _since < 1.4f || !_lit.Still || !_tall.Still; protected override float Thin => .72f; protected override (float X, float Y) CloseAt => (Right ? 24 : W - 34, 24);
-
-    /// <summary>The height of its fullest tab; the window is placed for that one, so it can grow without leaving the screen.</summary>
-    public float Most { get; private set; }
-    /// <summary>Facts stand two abreast; sentences get the whole width.</summary>
-    float Lay(GuideCard[] cards, List<(float X, float Y, float W, float H)>? to)
-    {
-        float y = 0, full = W - 2 * Edge_, half = (full - Gap) / 2; for (int i = 0; i < cards.Length;)
-        {
-            var two = Short(cards[i]) && i + 1 < cards.Length && Short(cards[i + 1]); float h = Tall(cards[i], two ? half : full); if (two) h = Math.Max(h, Tall(cards[i + 1], half));
-            to?.Add((Edge_, y, two ? half : full, h)); if (two) to?.Add((Edge_ + half + Gap, y, half, h)); y += h + 10; i += two ? 2 : 1;
-        }
-        return y;
-    }
-    static bool Short(GuideCard c) => c.Label.Length > 0 && c.Text.Length <= 64;
-    float Tall(GuideCard c, float w) => Short(c) ? 25 + T.Set(c.Text, Role.Title, 18.5f, w - 46, 2).H + 20 : (c.Label.Length > 0 ? 25 : 0) + T.Set(c.Text, Role.Body, 16, w - 60, 5).H + 20;
-
-    public override void Build()
-    {
-        W = 820; Tab = Math.Clamp(Tab, 0, Math.Max(0, G.Tabs.Length - 1)); var most = G.Tabs.Length == 0 ? 0 : G.Tabs.Max(t => Lay(t.Cards, null)); float head = T.Set(G.Title, Role.Display, 36, W - 90, 1).H + (G.Line != null ? 27 : 0), rest = head + 12 + 42 + most + 48;
-        _ph = G.Pictures.Length == 0 ? 0 : Math.Clamp(Room - rest - 100, 120, 226); _y0 = G.Pictures.Length == 0 ? 26 : _ph + 74; _tabs = _y0 + head + 12; _cards = _tabs + 42; _at.Clear(); H = _cards + Lay(Cards, _at) + 40; Most = _cards + most + 40; if (_tall.V < 1) _tall.Jump(H); else _tall.To = H;
-    }
-    /// <summary>The middle of what is being talked about, for the pointer. It stands at the side, so it never covers the words.</summary>
-    public (float X, float Y)? Spot() => Card >= 0 && Card < _at.Count ? (_at[Card].X + _at[Card].W - 24, _cards + _at[Card].Y + _at[Card].H * .42f) : G.Pictures.Length > 0 ? (W / 2, _ph * .55f) : (W - 120, _y0 + 18);
-    public void Go(int tab, int card) { tab = Math.Clamp(tab, 0, Math.Max(0, G.Tabs.Length - 1)); if (tab != Tab) { Tab = tab; _since = Age; } Card = card; _at.Clear(); H = _cards + Lay(Cards, _at) + 40; _tall.To = H; _lit.Jump(0); _lit.To = 1; }
-
-    protected override void Paint()
-    {
-        _lit.Step(.01f); _tall.Step(.01f); H = _tall.Still ? _tall.To : _tall.V; float swap = _since < 0 ? 0 : _since - Cue.Glass + .08f;
-        int n = G.Pictures.Length; if (n > 0)
-        {
-            float w = n == 1 ? 520 : (W - 2 * Edge_ - (n - 1) * Gap) / n, x0 = n == 1 ? (W - 520) / 2 : Edge_; for (int i = 0; i < n; i++)
-            {
-                var p = G.Pictures[i]; float x = x0 + i * (w + Gap), py = -22; var q = Show(.05f + i * .10f, .7f); if (q <= 0 || T.Picture(p.Image, (int)w, (int)_ph, .4f) is not { } pic) continue; var z = -44 - (i % 2) * 8;
-                E.Quad(Fx.Image, x, py + (1 - Mo.Out(q)) * 18, w, _ph, Tone.Ice, new(q, .30f, 1, 14), new(w, _ph, 18, 0), tex: pic, z: z); Brackets(x - 5, py - 5, w + 10, _ph + 10, 16, Accent.Al(Card < 0 && Talking ? 1 : .6f), Show(.25f + i * .1f, .4f), z - 12);
-                var cap = Text(p.Line, Role.Label, 12.5f, x, py + _ph + 9, w, Tone.Mist, .35f + i * .1f, 2); Text(p.Credit, Role.Body, 11, x, py + _ph + 11 + cap.H, w, Tone.Faint, .4f + i * .1f, 2);
-            }
-        }
-        float y = _y0; y += Text(G.Title, Role.Display, 36, Edge_, y, W - 90, Tone.Ice, .15f, 1, -26).H; if (G.Line != null) Text(G.Line, Role.Title, 16, Edge_, y + 2, W - 90, Ink, .25f, 1, -16);
-        float tx = Edge_, all = G.Tabs.Sum(t => T.Set(t.Name, Role.Label, 14, 400, 1).W + 30) + (G.Tabs.Length - 1) * 6, sq = Math.Min(1, (W - 2 * Edge_) / Math.Max(1, all));
-        for (int i = 0; i < G.Tabs.Length; i++) { var tw = (T.Set(G.Tabs[i].Name, Role.Label, 14, 400, 1).W + 30) * sq; Button($"tab.{i}", G.Tabs[i].Name, tx, _tabs, tw, 31, .3f + i * .04f, i == Tab); tx += tw + 6 * sq; }
-        for (int i = 0; i < Cards.Length && i < _at.Count; i++)
-        {
-            var c = Cards[i]; var (cx, cy, cw, ch) = _at[i]; cy += _cards; var d = swap + (_since < 0 ? .42f : 0) + i * .06f; var q = Show(d, .4f); if (q <= 0) continue; var now = i == Card && Talking; var l = now ? _lit.V : 0; var hot = Hover && In(cx, cy, cw, ch); Touches.Add(new($"card.{i}", cx, cy, cw, ch)); var z = -4 - 16 * l;
-            E.Quad(Fx.Glass, cx, cy + (1 - Mo.Out(q)) * 10, cw, ch, Tone.Ice, new(Mo.Out(q), 0, .62f, 11), new(cw, ch, 1, 0), new(.08f + .38f * l + (hot ? .14f : 0), .34f + .61f * l, 0, 0), z: z); if (l > 0) Line(cx + 2, cy + 7, cx + 2, cy + ch - 7, 3, Accent.Al(l), .7f * l, l, z: z - 3);
-            float yy = cy + 10; if (c.Label.Length > 0) { Text(c.Label, Role.Label, 13.5f, cx + 16, yy, cw - 60, now ? Ink : Tone.Faint, d + .03f, 1, z - 1); yy += 23; }
-            if (Short(c)) Text(c.Text, Role.Title, 18.5f, cx + 16, yy, cw - 46, Tone.Ice, d + .06f, 2, z - 1); else Text(c.Text, Role.Body, 16, cx + 16, yy, cw - 60, Tone.Ice.Al(now ? 1 : .88f), d + .06f, 5, z - 1);
-        }
-        if (Source != null) Text(Source, Role.Body, 12, Edge_, H - 30, W - 60, Tone.Faint, .8f, 1);
-    }
-}
-
 /// <summary>A longer answer, set for reading from a distance.</summary>
 public sealed class Answer(Engine e, Words w) : Panel(e, w)
 {
@@ -210,7 +149,7 @@ public sealed class Review(Engine e, Words w, Func<string, bool> on) : Panel(e, 
         ("Preview its states", [("boot", "Startup"), ("listen", "Listening"), ("speak", "Speaking"), ("work", "Working"), ("deep", "EREN")], 5),
         ("Typography", [("type.0", "A  Futuristic"), ("type.1", "B  Cinematic"), ("type.2", "C  Optical")], 3),
         ("Sounds", [.. Sounds.Select(s => ("sound." + s, s switch { "advanced" => "EREN", "shift" => "Deepen", _ => char.ToUpper(s[0]) + s[1..] }))], 6),
-        ("Voice and motion", [("wake", "Hear “Jarvis”"), ("still", "Less motion"), ("dim", "Dark visor"), ("mute", "Mute"), ("exit", "Close")], 5)];
+        ("Voice and motion", [("wake", "Hear “Aizen”"), ("still", "Less motion"), ("dim", "Dark visor"), ("mute", "Mute"), ("exit", "Close")], 5)];
     public override void Build() { W = 560; float y = 46; foreach (var g in Groups) y += 22 + (int)Math.Ceiling(g.B.Length / (double)g.Cols) * 36 + 8; H = y + 12; }
     protected override void Paint()
     {

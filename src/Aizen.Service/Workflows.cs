@@ -55,7 +55,7 @@ public sealed partial class Workflows(Kernel k)
     /// </summary>
     public string[]? Habit()
     {
-        var from = k.Clock.Now.AddDays(-30); var asked = k.Db.Query("SELECT at,text FROM turns WHERE who='owner' AND at>$from ORDER BY at,id", new { from }, r => (At: r.Time("at"), Text: r.Str("text"))).Select(x => (x.At, I: Router.Read(x.Text))).Where(x => x.I?.Name is "app.open" or "url.open").Select(x => (x.At, Step: "open " + Norm(x.I!["app"] ?? x.I["site"]!))).ToList();
+        var from = k.Clock.Now.AddDays(-30); List<(DateTimeOffset At, string Text)> rows = []; if (k.Db.Try(() => rows = k.Db.Query("SELECT at,text FROM turns WHERE who='owner' AND at>$from ORDER BY at,id", new { from }, r => (At: r.Time("at"), Text: r.Str("text")))) != null) return null; var asked = rows.Select(x => (x.At, I: Router.Read(x.Text))).Where(x => x.I?.Name is "app.open" or "url.open").Select(x => (x.At, Step: "open " + Norm(x.I!["app"] ?? x.I["site"]!))).ToList();
         var seen = new Dictionary<string, HashSet<DateTime>>();
         for (var i = 0; i < asked.Count; i++) for (var n = 2; n <= 4 && i + n <= asked.Count; n++)
         {

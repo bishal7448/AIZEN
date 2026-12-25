@@ -18,8 +18,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AIZEN Setup")]
 [assembly: AssemblyProduct("AIZEN")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 static class Setup
 {
@@ -48,6 +48,7 @@ static class Setup
 
     // AIZEN-Setup.exe                        the normal window
     // AIZEN-Setup.exe /S [/D=folder] [/N]    without a window; /N leaves shortcuts and Windows' list of apps alone
+    // AIZEN-Setup.exe /UPDATE                 what Settings' Update runs: over the installed copy, keeping its shortcuts as they are, then opens AIZEN
     // Uninstall.exe [/S] [/ALL]               /ALL also deletes the memory, keys and downloaded models
     [STAThread] static int Main(string[] a)
     {
@@ -68,6 +69,11 @@ static class Setup
                 if (silent) { Remove(here, a.Contains("/ALL"), plain); return 0; } Application.Run(new Window(true, here)); return 0;
             }
             if (!Environment.Is64BitOperatingSystem || Build() < 19041) throw new InvalidOperationException("AIZEN needs 64-bit Windows 11, or Windows 10 version 2004 or newer.");
+            if (a.Contains("/UPDATE"))
+            {
+                var dir = at ?? Default(); Install(dir, true, File.Exists(Desk), File.Exists(Boot), false, delegate { });
+                Process.Start(new ProcessStartInfo(Path.Combine(dir, "app", "AizenSpatial.exe")) { UseShellExecute = false, WorkingDirectory = Path.Combine(dir, "app") }); return 0;
+            }
             if (silent) { Install(at ?? Default(), !plain, !plain, false, !plain, delegate { }); return 0; } Application.Run(new Window(false, at ?? Default())); return 0;
         }
         catch (Exception e) { if (silent) { Console.Error.WriteLine(e.Message); File.WriteAllText(Path.Combine(Path.GetTempPath(), "AIZEN-setup-error.txt"), e.ToString()); } else MessageBox.Show(e.Message, "AIZEN", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
@@ -101,7 +107,10 @@ static class Setup
         // Written before the files, so that even an interrupted installation can be removed completely.
         using (var s = Payload()) using (var z = new ZipArchive(s))
         {
-            foreach (var e in z.Entries) if (e.Name.Length > 0) now.Add(e.FullName.Replace('/', '\\')); File.WriteAllLines(list, before.Union(now).ToArray());
+            foreach (var e in z.Entries) if (e.Name.Length > 0) now.Add(e.FullName.Replace('/', '\\'));
+            // A public build carries no eye picture. One already here, from a personal build, stays, and is still removed on uninstall.
+            if (!now.Any(x => x.StartsWith("wallpaper\\", StringComparison.OrdinalIgnoreCase))) now.AddRange(before.Where(x => x.StartsWith("wallpaper\\", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir, x))));
+            File.WriteAllLines(list, before.Union(now).ToArray());
             foreach (var e in z.Entries)
             {
                 if (e.Name.Length == 0) continue; var to = Path.GetFullPath(Path.Combine(dir, e.FullName.Replace('/', '\\'))); if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The installer is damaged. Download it again.");

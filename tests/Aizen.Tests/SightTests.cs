@@ -36,6 +36,7 @@ public class SightTests : IDisposable
     [InlineData("share the screen", null)]
     [InlineData("turn on quiet mode", null)]
     [InlineData("remind me to draw eren tomorrow", null)]
+    [InlineData("Iran mode on", true)] [InlineData("activate Eron mode", true)] [InlineData("turn off Ehren mode", false)] [InlineData("tell me about Iran", null)]
     public void The_Eren_switch_is_heard_however_it_is_spelt(string said, bool? on) { Assert.Equal(on, Eren.Asked(Router.Strip(said))); if (on != null) Assert.Equal("eren", Router.Read(said)?.Name); }
 
     [Fact] public async Task The_Eren_stays_on_until_it_is_switched_off_and_no_model_is_asked()

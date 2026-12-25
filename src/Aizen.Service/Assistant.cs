@@ -30,7 +30,7 @@ public sealed partial class Assistant(Kernel k)
     {
         var w = Stopwatch.StartNew(); var lang = Router.Language(text); 
         // What a window fetches for itself was never said by anyone, so it stays out of the conversation the model remembers.
-        var said = via != "screen"; if (said) k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$text,$lang,$via)", new { now = k.Clock.Now, text, lang, via });
+        var said = via != "screen"; if (said) History(() => k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$text,$lang,$via)", new { now = k.Clock.Now, text, lang, via }));
         // With the explainer open, "next tab" or a tab's name means that window.
         if (said && k.Explainer.Wanted(text) is { } at && k.Voice != null) { k.Explainer.Point(at.Tab, at.Card); _ = k.Voice.Tour(at, lang); return new("", null, lang, "guide", Ms: w.Elapsed.TotalMilliseconds); }
         var i = k.Workflows.Read(text); var many = i == null ? Router.Several(text) : null; i ??= many == null ? Router.Read(text) : null; Reply r;
@@ -47,7 +47,7 @@ public sealed partial class Assistant(Kernel k)
             catch (OperationCanceledException) { if (i == null && many == null) _cut = text; r = new(L(lang, "Stopped.", "Ruk gaya.", "रुक गया।"), null, lang); }
             catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TimeoutException or ArgumentException or UnauthorizedAccessException or IOException) { Log.Error("ask", e); r = new(Plainly(e, lang), Note(Plainly(e, lang), "warn"), lang); k.Sound("error"); }
             r = r with { Ms = Math.Round(w.Elapsed.TotalMilliseconds, 1), Lang = lang, Intent = r.Intent.Length > 0 ? r.Intent : i?.Name ?? (many != null ? "several" : "deep") };
-            if (said) k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'aizen',$text,$lang,$via)", new { now = k.Clock.Now, text = r.Text, lang, via }); k.Events.Publish("turn.finished", new { r.Intent, r.Ms, r.Deep, via });
+            if (said) History(() => k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'aizen',$text,$lang,$via)", new { now = k.Clock.Now, text = r.Text, lang, via })); k.Events.Publish("turn.finished", new { r.Intent, r.Ms, r.Deep, via });
             if (r.Scene != null) k.Show(r.Scene); else if (r.Text.Length > 0 && via != "voice") k.Show(Note(r.Text)); else k.Core("close");
             k.Mood("idle"); k.TalkingUntil = k.Clock.Now.AddSeconds(Math.Max(45, (r.Scene?.Seconds ?? 8) + 10));
         }
@@ -378,9 +378,12 @@ public sealed partial class Assistant(Kernel k)
         """;
 
     /// <summary>The conversation so far, oldest first, without the request being answered. Only what was really said counts, not what a window looked up for itself.</summary>
+    /// <summary>Keeps the conversation's record. If the record can't be written, the answer still goes out; the problem is logged once a minute.</summary>
+    public void History(Action write) { if (k.Db.Try(write) is { } e && DateTime.UtcNow - _historyErr > TimeSpan.FromMinutes(1)) { _historyErr = DateTime.UtcNow; Log.Error("history", e); } }
+    DateTime _historyErr;
     List<(string, string)> Talk()
     {
-        var away = CloudMind.Away(k.Settings); var t = k.Db.Query("SELECT who,text FROM turns WHERE at>$t AND session<>'screen' ORDER BY id DESC LIMIT $n", new { t = k.Clock.Now.AddMinutes(away ? -20 : -45), n = away ? 7 : 25 }, r => (r.Str("who") == "owner" ? "user" : "assistant", r.Str("text")));
+        var away = CloudMind.Away(k.Settings); List<(string, string)> t = []; History(() => t = k.Db.Query("SELECT who,text FROM turns WHERE at>$t AND session<>'screen' ORDER BY id DESC LIMIT $n", new { t = k.Clock.Now.AddMinutes(away ? -20 : -45), n = away ? 7 : 25 }, r => (r.Str("who") == "owner" ? "user" : "assistant", r.Str("text"))));
         if (t.Count > 0 && t[0].Item1 == "user") t.RemoveAt(0); t.Reverse(); while (t.Count > 0 && t[0].Item1 != "user") t.RemoveAt(0); return [.. t.Select(x => (x.Item1, x.Item2.Length > 900 ? x.Item2[..900] + "…" : x.Item2))];
     }
 

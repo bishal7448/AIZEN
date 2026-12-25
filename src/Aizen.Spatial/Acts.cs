@@ -15,9 +15,9 @@ public sealed partial class App
     void Boot() { CloseAll(); Hud(false); _hidden = false; _greeted = false; _eye.X.Jump(_w / 2f); _eye.Y.Jump(_h * .45f); _eye.R.Jump(168); _eye.Look(0, 0); _eye.Boot(_still ? null : _s.Play("startup")); }
     void Reached(string what)
     {
-        if (what == "travel") { var (x, y, r) = Rest; _eye.X.To = x; _eye.Y.To = y; _eye.R.To = r; if (!_greeted) { _greeted = true; if (_live && !_online) _askBy = _now + 25; else Demo("today"); } /* a cold core needs a few seconds; samples must not stand in for the real day */ }
+        if (what == "travel") { var (x, y, r) = Rest; _eye.X.To = x; _eye.Y.To = y; _eye.R.To = r; Corner(); if (!_greeted && _rest) _greeted = true; /* no greeting at start-up */ if (!_greeted) { _greeted = true; if (_live && !_online) _askBy = _now + 25; else Demo("today"); } /* a cold core needs a few seconds; samples must not stand in for the real day */ }
         if (what == "set") Home();
-        if (what == "ready") { Home(); if (_waiting is { } s) { _waiting = null; Show(s); } if (!_rest) Hud(true); }
+        if (what == "ready") { Home(); if (_waiting is { } s) { _waiting = null; Show(s); } if (!_rest) Want(true); Corner(); }
     }
     void OpenReview() => Open(new Review(_e, _t, id => id switch
     {
@@ -36,9 +36,10 @@ public sealed partial class App
             case "close": if (Of(from) is { } p) { if (p is GuidePanel) Unguide(); p.Dismiss(); _s.Play("dismiss"); Rects(); } break;
             case "close.last": if (_panels.LastOrDefault(x => x.Leaving < 0 && x is not Review) is { } q) { if (q is GuidePanel) Unguide(); q.Dismiss(); _s.Play("dismiss"); Rects(); } break;
             case "clear": CloseAll(false); break;
-            case "clear.all": if (_hud) { CloseAll(); Hud(false); } else CloseAll(); break;
-            case "hud": Hud(!_hud); break;
-            case "hud.on": Hud(true); break;
+            case "clear.all": if (_hud) { CloseAll(); Want(false); } else CloseAll(); break;
+            case "hud": Want(!_hud); break;
+            case "hud.on": Want(true); break;
+            case "hud.off": Want(false); break;
             case "dim": _pit.Dim = !_pit.Dim; break;
             case "review": if (Of("review") is { Leaving: < 0 } c) { c.Dismiss(); Rects(); } else OpenReview(); break;
             case "boot": Boot(); break;
@@ -55,10 +56,12 @@ public sealed partial class App
                 _preview = true; _levelDemo = false; _speakTill = 0; _cap.To = 0; if (_eye.Deep) { _eye.Relax(); _s.Play("relax"); _eye.Set(State.Ambient); } else { _eye.Set(State.Thinking); _eye.Deepen(_still ? null : _s.Play("advanced")); } Home(); break;
             case "approve": case "decline": if (Of("approval") is Approval a) { a.Dismiss(); Rects(); _ = Send(id, new { id = a.Key, by = "screen" }); } break;
             case "wake": if (!_online) return "the core isn't connected"; _wakeOn = !_wakeOn; _ = Send("settings.set", new { key = "voice.wake", value = _wakeOn ? "true" : "false" }); break;
+            case "front.app" or "front.desk": Saw(id == "front.app" ? Seen.App : Seen.Desktop); break;   // for tests: as if an app, or the desktop, had come to the front
             case "still": _still = !_still; _eye.Still = _still; foreach (var x in _panels) x.Still = _still; break;
             case "mute": _s.Muted = !_s.Muted; if (_s.Muted) _s.Stop(); break;
             case "exit": if (_exitAt > 0) break; CloseAll(); Hud(false); _eye.Relax(); _eye.Set(State.Ambient); if (!_still) _s.Play("shutdown"); _eye.X.To = _w / 2f; _eye.Y.To = Bottom - 118; _eye.R.To = 1; _exitAt = _now + (_still || _s.Muted ? .4 : 1.9); break;
             default:
+                if (from == "guide" && Of("guide") is GuidePanel ga && id.StartsWith("at.") && id.Split('.') is [_, var st, var sc] && int.TryParse(st, out var ta2) && int.TryParse(sc, out var ca2)) { ga.Go(ta2, ca2); Touch(ga); Rects(); _s.Play("tick", .6f); if (_online) _ = Send("guide", new { tab = ta2, card = ca2 }); return "ok"; }
                 if (from == "guide" && Of("guide") is GuidePanel gp && (id.StartsWith("tab.") || id.StartsWith("card."))) { var n = int.Parse(id[(id.IndexOf('.') + 1)..]); var (ta, ca) = id[0] == 't' ? (n, 0) : (gp.Tab, n); gp.Go(ta, id[0] == 't' ? -1 : ca); Touch(gp); Rects(); _s.Play("tick", .6f); if (_online) _ = Send("guide", new { tab = ta, card = ca }); }
                 else if (id.StartsWith("type.") && id.Length == 6) { _t.Type = (Type)Math.Clamp(id[5] - '0', 0, 2); foreach (var x in _panels.ToArray()) { x.Build(); Touch(x); } Rects(); }
                 else if (id.StartsWith("sound.")) _s.Play(id[6..]);
@@ -196,7 +199,7 @@ public sealed partial class App
             case "volume": _s.Volume = (float)(d.Num("interface") ?? _s.Volume); _s.Muted = d.Bool("mute") ?? _s.Muted; break;
             case "mood":
             {
-                _levelDemo = _preview = false; _speakTill = 0; var st = d.Str("mood")?.ToLowerInvariant() switch { "listening" => State.Listening, "thinking" => State.Thinking, "speaking" => State.Speaking, _ => State.Ambient }; _eye.Set(st);
+                _levelDemo = _preview = false; _speakTill = 0; var st = d.Str("mood")?.ToLowerInvariant() switch { "listening" => State.Listening, "thinking" => State.Thinking, "speaking" => State.Speaking, _ => State.Ambient }; _eye.Set(st); if (st is State.Listening or State.Speaking) Talking(true); else if (st == State.Ambient) Talking(false);
                 if (st == State.Ambient) { if (_cap.To > 0) _capTill = (float)_now + 2.5f; } else { _capTill = 0; if (st == State.Listening) { _heard = _said = _step = ""; _cap.To = 0; } } Home(); break;
             }
             case "level": _levelTo = Mo.Sat((float)(d.Num("v") ?? 0) * 1.4f); break;
@@ -206,8 +209,10 @@ public sealed partial class App
                 var t = d.Str("text") ?? ""; var more = d.Bool("more") == true; if (d.Str("who") == "owner") { _heard = more ? _heard + t : t; _said = ""; } else { _said = more ? _said + t : t; _step = ""; if (!more) _capAge = 0; }
                 _cap.To = 1; _capTill = (float)_now + 9; Home(); break;
             }
-            case "hide": _hidden = d.Bool("on") == true; if (_hidden) { if (_typing) Ui(() => CloseLine(true)); CloseAll(); _s.Stop(); } break;
+            case "hide": _hidden = d.Bool("on") == true; if (_hidden) { if (_typing) Ui(() => CloseLine(true)); CloseAll(); _s.Stop(); } Fit(); Corner(); break;
+            case "aside": _aside = true; _want = _auto = false; _hudOffAt = 0; Fit(); break;
             case "eye": _e.Original = d.Str("kind") == "original"; break;
+            case "results": _results = d.Str("style") is "wall" or "file" ? d.Str("style")! : "reel"; if (Of("guide") is GuidePanel rg) { rg.Style = _results; rg.Build(); } break;
             case "eren": Eren(d.Bool("on") == true, d.Str("clip"), (float)(d.Num("gain") ?? .9)); break;
             case "pointer.scroll": _leaveAt = 0; _wheel = d.Bool("down") == true ? 1 : -1; _wheelAge = 0; break;
             case "pointer.move": if (_hud) Hud(false); _leaveAt = 0; _cursorFrom = _cursor ?? new(_eye.X.V, _eye.Y.V); _cursorTo = new((float)d.Num("x")!, (float)d.Num("y")!); _cursorT = 0; break;
@@ -241,7 +246,7 @@ public sealed partial class App
         if (s.Parts.OfType<Guide>().FirstOrDefault() is { } gd)
         {
             if (_hud) Hud(false); var old = Of("guide") as GuidePanel; var same = old is { Leaving: < 0 } && old.G.Title == gd.Title; if (!same) foreach (var x in _panels) if (x.Leaving < 0 && x.Id is "knowledge" or "answer" or "guide") x.Dismiss();
-            var gp = new GuidePanel(_e, _t) { G = gd, Tab = same ? old!.Tab : gd.Tab, Card = same ? old!.Card : gd.Card, Talking = same && old!.Talking, Source = s.Source, Room = Bottom - 70 }; var was = same ? (old!.H, old.Y.To) : default; Open(gp); if (same) gp.Y.To = Math.Max(54, Math.Min(was.Item2, Bottom - 24 - gp.Most)); Touch(gp); Rects(); if (gp.Talking) Lead(); return;
+            var gp = new GuidePanel(_e, _t) { G = gd, Tab = same ? old!.Tab : gd.Tab, Card = same ? old!.Card : gd.Card, Talking = same && old!.Talking, Source = s.Source, Room = Bottom - 70, Style = _results, Screen = (_w, Bottom), Moved = () => { if (_guiding) Lead(); } }; Open(gp); Touch(gp); Rects(); if (gp.Talking) Lead(); return;
         }
         var pic = s.Parts.OfType<Portrait>().FirstOrDefault();
         if (pic != null || s.Mode == "knowledge" && head != null) { Open(new Knowledge(_e, _t) { Title = pic?.Name ?? head!.Text, Line_ = pic?.Line ?? head?.Sub ?? "", Image = pic?.Image, Credit = pic?.Credit, Facts = s.Parts.OfType<Facts>().FirstOrDefault()?.Items ?? [], Body = body, Source = s.Source }, keep + 10); return; }

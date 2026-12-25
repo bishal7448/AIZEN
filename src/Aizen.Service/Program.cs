@@ -45,7 +45,7 @@ public sealed class Host : IDisposable
 
         // What the settings window may read and change. Changes are the owner's; models can't reach these.
         k.On("settings", _ => Task.FromResult<object?>(k.Settings.All()));
-        k.On("settings.set", a => { var n = a.Str("key")!; k.Settings.Set(n, a.Str("value") ?? "", Origin.Owner); if (n == "eye") k.Pipe.Broadcast("eye", new { kind = a.Str("value") }); if (n.StartsWith("volume") || n == "mute") k.Pipe.Broadcast("volume", Volume()); k.Events.Publish("settings.changed", new { key = n }, Origin.Owner, "settings"); return Done; });
+        k.On("settings.set", a => { var n = a.Str("key")!; k.Settings.Set(n, a.Str("value") ?? "", Origin.Owner); if (n == "eye") k.Pipe.Broadcast("eye", new { kind = a.Str("value") }); if (n == "ui.results") k.Pipe.Broadcast("results", new { style = a.Str("value") }); if (n.StartsWith("volume") || n == "mute") k.Pipe.Broadcast("volume", Volume()); k.Events.Publish("settings.changed", new { key = n }, Origin.Owner, "settings"); return Done; });
         k.On("status", _ => Task.FromResult<object?>(Status())); k.On("history", a => Task.FromResult<object?>(k.Guardian.History((int)(a.Num("limit") ?? 60)))); k.On("events", a => Task.FromResult<object?>(k.Events.Recent(a.Str("prefix") ?? "", (int)(a.Num("limit") ?? 50))));
         k.On("grants", _ => Task.FromResult<object?>(k.Guardian.Grants())); k.On("grants.set", a => { k.Guardian.SetGrant(a.Str("capability")!, a.Str("scope") ?? "*", a.Str("mode")!, Origin.Owner, a.Num("hours") is { } h ? TimeSpan.FromHours(h) : null); return Done; });
         k.On("capabilities", _ => Task.FromResult<object?>(Capabilities.All.Values)); k.On("usage", _ => Task.FromResult<object?>(k.Usage.Month()));
@@ -70,6 +70,8 @@ public sealed class Host : IDisposable
         k.Connectors ??= new(k);
         k.On("connectors", _ => Task.FromResult<object?>(k.Connectors.Report())); k.On("connectors.sync", async _ => { await k.Connectors.SyncAll(true, _stop.Token); return k.Connectors.Report(); });
         k.On("google.signin", async _ => await k.Connectors.Google.SignIn(u => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u) { UseShellExecute = true }), _stop.Token)); k.On("google.signout", async _ => { await k.Connectors.Google.SignOut(_stop.Token); return new { ok = true }; });
+        k.On("github.start", async _ => await Gh.Start(_stop.Token)); k.On("github.wait", async a => await Gh.Wait(a.Str("id")!, _stop.Token)); k.On("github.cancel", a => { Gh.Cancel(a.Str("id")!); return Done; }); k.On("github.signout", _ => { Gh.SignOut(); return Done; });
+        k.On("signin", _ => Task.FromResult<object?>(new { google = k.Connectors!.Google.Ready, googleOwn = k.Secrets.Has("google.client"), github = Gh.Ready, email = k.Settings.Get("google.email", ""), login = k.Settings.Get("github.login", "") }));
         k.On("chats.import", async a => { var f = a.Str("file")!; var (n, u, s) = await Task.Run(() => k.Chats.Import(f)); return new { added = n, updated = u, skipped = s }; }); k.On("chats", a => Task.FromResult<object?>(a.Str("query") is { Length: > 0 } q ? k.Chats.Search(q, 20).Select(x => new { x.Id, x.Source, x.Title, x.At, x.Piece }) : k.Chats.Counts())); k.On("chats.forget", a => Task.FromResult<object?>(new { ok = k.Chats.Forget(a.Str("id")!) }));
         k.On("agent.tools", _ => Task.FromResult<object?>(Tools.Agents(k).Select(t => new { name = t.Name, description = t.What, inputSchema = t.Parameters })));
         k.On("agent.call", async a => { var t = Tools.Agents(k).FirstOrDefault(x => x.Name == a.Str("name")) ?? throw new KeyNotFoundException("That isn't offered."); k.Events.Publish("agent.call", new { tool = t.Name }, Origin.Model, "mcp"); try { return new { text = await t.Run(a.GetProperty("args"), k.Guardian.Stop), failed = false }; } catch (Exception e) when (e is ArgumentException or KeyNotFoundException or InvalidOperationException) { return new { text = e.Message, failed = true }; } });
@@ -79,6 +81,17 @@ public sealed class Host : IDisposable
     }
 
     static Task<object?> Done => Task.FromResult<object?>(new { ok = true });
+    GitHubSignIn? _gh; GitHubSignIn Gh => _gh ??= new(k);
+    bool _looked;
+    /// <summary>Once a day, whether a newer AIZEN is out on GitHub. It only says so; nothing installs without the owner's click in Settings.</summary>
+    async Task Updates()
+    {
+        if (!_looked) { _looked = true; await Task.Delay(TimeSpan.FromMinutes(3), _stop.Token); }
+        if (k.Settings.Get("update.check", "true") == "false") return;
+        Releases.Release? r; try { r = await Releases.Latest(_stop.Token); } catch (HttpRequestException e) { Log.Info("update check: " + e.Message); return; }
+        if (r == null || !Releases.Newer(r)) return; Log.Info($"AIZEN {r.Version} is out");
+        await k.Offer("update." + r.Version, Severity.Info, $"AIZEN {r.Version} is out. Open Settings, then About, to update in one click.", null, again: TimeSpan.FromDays(3));
+    }
     Reply Shown(Reply r) { if (r.Scene != null) k.Show(r.Scene); else if (r.Text.Length > 0) k.Show(new("notice", [new Notice(r.Text)], null, 5)); return r; }
     object Volume() => new { @interface = k.Settings.Number("volume.interface", .7), startup = k.Settings.Number("volume.startup", .8), mute = k.Settings.Flag("mute") };
 
@@ -116,8 +129,8 @@ public sealed class Host : IDisposable
 
     public async Task Run(CancellationToken outside = default)
     {
-        using var all = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, outside); k.Pipe.Start(); if (Environment.GetEnvironmentVariable("AIZEN_NO_KEYS") == null) _keys = new Hotkeys((0x23, () => Emergency("Ctrl+Alt+End"))); Log.Info($"core ready, pid {Environment.ProcessId}, keys {_keys?.Ready}");
-        _ = Every(TimeSpan.FromSeconds(4), Watch, all.Token); _ = Every(TimeSpan.FromSeconds(45), Think, all.Token); _ = Every(TimeSpan.FromHours(6), Care, all.Token); _ = Every(TimeSpan.FromSeconds(1), k.Reminders.Due, all.Token);
+        using var all = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, outside); k.Pipe.Start(); if (Environment.GetEnvironmentVariable("AIZEN_NO_KEYS") == null) _keys = new Hotkeys((0x23, () => Emergency("Ctrl+Alt+End"))); Log.Info($"core ready, pid {Environment.ProcessId}, keys {_keys?.Ready}"); _ = Task.Run(() => { if (!k.Db.Sound()) Log.Info("the database failed its own check: answers carry on, but part of the history can't be read"); });
+        _ = Every(TimeSpan.FromSeconds(4), Watch, all.Token); _ = Every(TimeSpan.FromSeconds(45), Think, all.Token); _ = Every(TimeSpan.FromHours(6), Care, all.Token); _ = Every(TimeSpan.FromHours(24), Updates, all.Token); _ = Every(TimeSpan.FromSeconds(1), k.Reminders.Due, all.Token);
         _ = Every(TimeSpan.FromSeconds(60), () => k.Guardian.Halted || k.Attention.Mode(k.Presence).Mode is Quiet.Gaming or Quiet.Recording ? Task.CompletedTask : k.Connectors!.SyncAll(false, all.Token), all.Token);
         using var r = outside.Register(() => _quit.TrySetResult()); await _quit.Task; _stop.Cancel(); Log.Info("core stopped");
     }

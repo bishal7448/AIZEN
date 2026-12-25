@@ -13,7 +13,7 @@ namespace Aizen.Spatial;
 
 [StructLayout(LayoutKind.Sequential)] public struct Vtx(Vector3 p, Vector3 n, Vector2 t) { public Vector3 P = p, N = n; public Vector2 T = t; }
 public sealed class Mesh(ID3D11Buffer b, int n) : IDisposable { public ID3D11Buffer Buffer => b; public int Count => n; public void Dispose() => b.Dispose(); }
-public enum Fx { Metal, Glass, Text, Image, Line, Arc, Glow, Disc, Iris, Flare, Voice, Shade, Meter, Holo, Visor, Wall, Card }
+public enum Fx { Metal, Glass, Text, Image, Line, Arc, Glow, Disc, Iris, Flare, Voice, Shade, Meter, Holo, Visor, Wall, Card, Photo }
 
 /// <summary>
 /// The renderer. One transparent full-screen surface holds real 3D geometry; whatever isn't drawn is simply the desktop.
@@ -73,12 +73,14 @@ public sealed unsafe class Engine : IDisposable
     {
         float cx = W * .5f, cy = H * .5f; const float z0 = 1300, sc = 6.2e-4f;
         // Pixels at z = 0 map to themselves; w grows with depth, which is all perspective is.
-        var vp = new Matrix4x4(1 / cx, 0, 0, 0, 0, -1 / cy, 0, 0, 0, 0, sc, 1 / Eye, -1, 1, sc * z0, 1); var k = new FrameK { Vp = vp, Scr = new(W, H, Time, 1), Mood = new(Crimson, Sweep, Original ? 1 : 0, Eye) };
+        var vp = new Matrix4x4(1 / cx, 0, 0, 0, 0, -1 / cy, 0, 0, 0, 0, sc, 1 / Eye, -1, 1, sc * z0, 1); var k = new FrameK { Vp = vp, Scr = new(W, H, Time, Frost != null ? 1 : 0), Mood = new(Crimson, Sweep, Original ? 1 : 0, Eye) };
         _c.UpdateSubresource(in k, _fk); fixed (float* l = Levels) _c.UpdateSubresource(_hk, 0, null, (nint)l, 0, 0);
         _c.ClearRenderTargetView(_msv, new Color4(0, 0, 0, 0)); Layer(); _c.OMSetRenderTargets(_msv, _z); _c.RSSetViewport(0, 0, W, H); _c.RSSetState(_rs); _c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList); _c.IASetInputLayout(_il);
-        _c.VSSetShader(_vs); _c.VSSetConstantBuffer(0, _fk); _c.VSSetConstantBuffer(1, _ok); _c.PSSetConstantBuffer(0, _fk); _c.PSSetConstantBuffer(1, _ok); _c.PSSetConstantBuffer(2, _hk); _c.PSSetSampler(0, _lin); _last = (Fx)(-1); World = Matrix4x4.Identity; Alpha = 1;
+        _c.VSSetShader(_vs); _c.VSSetConstantBuffer(0, _fk); _c.VSSetConstantBuffer(1, _ok); _c.PSSetConstantBuffer(0, _fk); _c.PSSetConstantBuffer(1, _ok); _c.PSSetConstantBuffer(2, _hk); _c.PSSetSampler(0, _lin); _c.PSSetShaderResource(1, Frost!); _last = (Fx)(-1); World = Matrix4x4.Identity; Alpha = 1;
     }
     /// <summary>Starts a new object in front of what has been drawn so far.</summary>
+    /// <summary>The desktop's picture, blurred, for frosted glass to show through; null when the desktop is not what is behind.</summary>
+    public ID3D11ShaderResourceView? Frost;
     public void Layer() => _c.ClearDepthStencilView(_z, DepthStencilClearFlags.Depth, 1, 0);
 
     public void Put(Fx fx, Mesh m, Matrix4x4 local, Vector4 col, Vector4 a = default, Vector4 b = default, Vector4 c = default, ID3D11ShaderResourceView? tex = null)

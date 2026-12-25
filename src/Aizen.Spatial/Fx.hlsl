@@ -273,7 +273,10 @@ float4 ps_final(P i) : SV_Target
 // brighter line along its top edge and one soft glow outside. The desktop can't be blurred through an overlay, so the sheet is
 // denser than the frosted glass it is drawn after. The quad is the shape grown by b.w on every side, to leave room for the glow.
 // col: colour, alpha     a: tint at the top-left, body density, hairline, top light     b: width, height, corner radius, margin
-// c: outer glow, dark glass (0..1), gradient toward the highlight, mode (0 card, 1 flat fill with a sideways gradient, 2 an upright bar)
+// c: outer glow, dark glass (0..1), gradient toward the highlight, mode (0 card, 1 flat fill with a sideways gradient, 2 an upright bar, 3 frosted glass)
+// Frosted glass (mode 3) shows the desktop's own picture behind it, blurred (t1, bound for every frame the desktop is in view; scr.w says whether it is),
+// lightened, with a soft shine from the top-left and a bright top edge. Over an app there is no picture to blur, so the sheet is a translucent tint.
+// For it, a.x is how much of the colour tints the glass (a lit or chosen piece), a.y its density.
 float4 ps_card(I i) : SV_Target
 {
     float m = b.w; float2 s = b.xy, p = i.t * (s + 2 * m) - m; float r = min(b.z, min(s.x, s.y) * .5);
@@ -291,7 +294,64 @@ float4 ps_card(I i) : SV_Target
         o.rgb += lerp(float3(1, 1, 1), Hi, .3) * rim * (a.z + a.w * top); o.a = saturate(o.a + rim * (a.z + a.w * top) * .9);
         float gl = exp(-max(d, 0) / max(m * .32, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .55);
     }
+    else if (c.w > 2.5)
+    {
+        float t = saturate(g.x * .34 + g.y * .94), fr = scr.w; float3 bg = tex2.Sample(lin, i.h.xy / scr.xy).rgb * fr;
+        float3 tint = lerp(float3(.105, .125, .165), float3(.050, .060, .085), t);
+        float3 body = bg * lerp(.52, .32, c.y) + tint * lerp(lerp(.55, 1.25, 1 - fr), .55, c.y);
+        body = lerp(body, A * .42 + bg * .22, a.x * .55);
+        float sh = saturate(1 - length(g * float2(1, 1.6)) * 1.05); body += lerp(float3(1, 1, 1), Hi, .25) * sh * sh * .085;
+        float al = lerp(lerp(.80, .88, c.y), .97, fr) * a.y; o = float4(body * al, al) * in_;
+        float rim = smoothstep(w * 1.3, 0, abs(d + .6)) * in_;
+        float top = smoothstep(s.y * .30, 0, p.y) * smoothstep(0, r * 1.2, min(p.x, s.x - p.x) + r * .6);
+        float3 rc = lerp(float3(1, 1, 1), Hi, .35 + .4 * a.x); o.rgb += rc * rim * (a.z + a.w * top); o.a = saturate(o.a + rim * (a.z + a.w * top) * .9);
+        float gl = exp(-max(d, 0) / max(m * .32, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .55);
+    }
     else if (c.w < 1.5) { float3 f = lerp(A, Hi, g.x * c.z); o = float4(f, 1) * in_; float gl = exp(-max(d, 0) / max(m * .4, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .6); }
     else { float3 f = lerp(Hi, A * .8, g.y); float al = lerp(1, .55, g.y); o = float4(f * al, al) * in_; float gl = exp(-max(d, 0) / max(m * .4, 1)) * (1 - in_) * c.x; o += float4(A * gl, gl * .6); }
     return o * col.a;
+}
+
+// ---- The result screens: photographs, boards of light dots, and the glow a picture throws round itself ------------------
+// b: w, h, corner radius, mode     a: reveal, brightness, bottom shade (or veil spread), hairline     c: dot pitch, centre x, centre y, linear veil
+// modes  0 a photograph on a rounded card   1 a photograph drawn in light dots   2 the picture's own colour, blurred, filling the screen
+//        3 words drawn in light dots        4 a veil that darkens the desktop     5 a spectrum in dots                 6 the voice in dots
+float rbox(float2 p, float2 s, float r) { float2 q = abs(p - s * .5) - (s * .5 - r); return length(max(q, 0)) + min(max(q.x, q.y), 0) - r; }
+float4 ps_photo(I i) : SV_Target
+{
+    float2 s = b.xy, p = i.t * s; float m = b.w, r = min(b.z, min(s.x, s.y) * .5); float d = rbox(p, s, r), w = max(fwidth(d), .6), in_ = smoothstep(w * .5, -w * .5, d);
+    float pitch = max(c.x, 2); float2 cell = (frac(p / pitch) - .5) * pitch, cc = (floor(p / pitch) + .5) * pitch / s; float pw = max(fwidth(p.x), .4);
+    float dt = smoothstep(pitch * .36 + pw * .5, pitch * .36 - pw * .5, length(cell));
+    if (m < .5)
+    {
+        float3 x = tex.Sample(lin, i.t).rgb * a.y; x *= 1 - a.z * smoothstep(.38, 1, i.t.y) * .9;
+        float rim = smoothstep(w * 1.5, 0, abs(d + .8)) * a.w; float al = in_ * a.x * col.a; return float4(lerp(x, ICE, rim * .7) * al, al);
+    }
+    if (m < 1.5)
+    {
+        float3 x = tex.SampleLevel(lin, cc, 1).rgb; float g = dot(x, float3(.30, .59, .11)); g = saturate((g - .32) * 1.9 + .50) * a.y;
+        float rev = step(hash(floor(p / pitch)) * .55 + i.t.y * .45, a.x * 1.15); float al = dt * (.10 + .90 * g) * in_ * rev * col.a; return float4(col.rgb * al, al);
+    }
+    if (m < 2.5)
+    {
+        float3 x = tex.SampleLevel(lin, i.t, 6).rgb; float g = dot(x, float3(.30, .59, .11)); x = max(lerp(g.xxx, x, 1.7), 0) * a.y;
+        float vig = 1 - smoothstep(.10, .78, length((i.t - .5) * float2(1.15, 1.35))); float al = a.x * col.a; return float4(x * vig * al, al);
+    }
+    if (m < 3.5)
+    {
+        float k = tex.SampleLevel(lin, cc, 0).a; float rev = step(hash(floor(p / pitch)) * .5 + i.t.x * .5, a.x * 1.2);
+        float al = dt * (step(.40, k) * rev + a.w * .9) * col.a; return float4(col.rgb * al, al);
+    }
+    if (m < 4.5)
+    {
+        float t = c.w > .5 ? smoothstep(0, 1, i.t.x) : smoothstep(0, a.z, length((i.t - c.yz) * float2(s.x / s.y, 1)));
+        float al = lerp(a.x, a.y, t) * col.a; return float4(col.rgb * al, al);
+    }
+    if (m < 5.5)
+    {
+        float3 h = saturate(abs(frac(cc.x * .80 + float3(0, .6667, .3333)) * 6 - 3) - 1); h = lerp(h, float3(1, 1, 1), .12);
+        float rev = step(cc.x, a.x * 1.1); float al = dt * in_ * rev * col.a; return float4(h * al, al);
+    }
+    int k = min(95, (int)(floor(cc.x * 48))); float lv = hist[k >> 2][k & 3]; float yy = abs(cc.y - .5) * 2;
+    float on = step(yy, saturate(lv * 1.7) * .92 + .07); float al = dt * (on + .10) * in_ * a.x * col.a; return float4(col.rgb * al, al);
 }

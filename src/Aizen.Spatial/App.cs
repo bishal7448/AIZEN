@@ -50,12 +50,12 @@ public sealed partial class App : IDisposable
             catch (Exception e) { Log.Error("render thread", e); ready.Set(); Native.PostMessage(_hub.Handle, Native.WM_APP + 1, 0, 0); }
         }) { IsBackground = true, Name = "render", Priority = ThreadPriority.AboveNormal };
         _thread.Start(); ready.Wait(); if (_eye == null) throw new InvalidOperationException("The graphics device could not be started.");
-        _e.Attach(_gpu, _canvas.Root); _unseen = args.Contains("--unseen"); _rest = args.Contains("--rest"); if (!_unseen) _canvas.Show(); Native.SetTimer(_hub.Handle, 1, 1000, 0);
+        _e.Attach(_gpu, _canvas.Root); _unseen = args.Contains("--unseen"); _rest = !args.Contains("--cockpit"); /* every start is quiet now: the small eye only, until AIZEN is used */ if (!_unseen) _canvas.Show(); Native.SetTimer(_hub.Handle, 1, 1000, 0);
         if (!_unseen) foreach (var (id, vk, name) in Keys) Log.Info($"Ctrl+Alt+{name} {(Native.RegisterHotKey(_hub.Handle, id, 0x4003, vk) ? "registered" : "is taken by another application")}");
         if (!_unseen) TypeHotkey();
         _core.Connected += on => Draw(() => { _online = on; if (on) _ = Hello(); else { _mic = false; _eye.Set(State.Ambient); _held = false; _eye.Relax(); Home(); } });
         _core.Event += (n, d) => { var c = d.ValueKind == JsonValueKind.Undefined ? d : d.Clone(); Draw(() => Event(n, c)); };
-        _ = Task.Run(Commands); _ = Task.Run(Senses); if (_live) _ = _core.Stay(StartCore);
+        _ = Task.Run(Commands); _ = Task.Run(Senses); if (!_unseen) _ = Task.Run(Watch); if (_live) _ = _core.Stay(StartCore);
         Draw(() => { if (args.Contains("--quiet-start")) { _greeted = true; _eye.Boot(null); _eye.Skip(); } else Boot(); });
     }
 
@@ -82,15 +82,23 @@ public sealed partial class App : IDisposable
         try
         {
             var r = await _core.Call("hello", new { role = "shell", pid = Environment.ProcessId, first = false, windows = new[] { (long)_canvas.Handle } }); var set = await _core.Call("settings");
-            Draw(() => { if (r.Bool("mute") == true) _s.Muted = true; _wakeOn = Flag(set, "voice.wake"); _e.Original = r.Str("eye") == "original"; if (r.Bool("eren") == true && !_held) { _held = true; _heldAt = _now - 60; _eye.Deepen(null); Home(); } _told = -2; TellPanels(); _ = Links(); Log.Info($"core connected, wake word {(_wakeOn ? "on" : "off")}"); });
+            Draw(() => { if (r.Bool("mute") == true) _s.Muted = true; _wakeOn = Flag(set, "voice.wake", true); _results = Setting(set, "ui.results") ?? "reel"; _e.Original = r.Str("eye") == "original"; if (r.Bool("eren") == true && !_held) { _held = true; _heldAt = _now - 60; _eye.Deepen(null); Home(); } _told = -2; TellPanels(); _ = Links(); Log.Info($"core connected, wake word {(_wakeOn ? "on" : "off")}"); });
         }
         catch (Exception e) { Log.Error("hello", e); }
     }
-    static bool Flag(JsonElement s, string key)
+    /// <summary>How results are shown: reel, wall or file.</summary>
+    string _results = "reel";
+    static string? Setting(JsonElement s, string key)
     {
-        if (s.ValueKind == JsonValueKind.Object) return s.TryGetProperty(key, out var v) && v.ToString().ToLowerInvariant() is "true" or "1" or "on";
+        if (s.ValueKind == JsonValueKind.Object) return s.TryGetProperty(key, out var v) ? v.ToString() : null;
+        if (s.ValueKind == JsonValueKind.Array) foreach (var x in s.EnumerateArray()) if (x.Str("key") == key) return x.Str("value");
+        return null;
+    }
+    static bool Flag(JsonElement s, string key, bool fallback = false)
+    {
+        if (s.ValueKind == JsonValueKind.Object) return s.TryGetProperty(key, out var v) ? v.ToString().ToLowerInvariant() is "true" or "1" or "on" : fallback;
         if (s.ValueKind == JsonValueKind.Array) foreach (var x in s.EnumerateArray()) if (x.Str("key") == key) return x.Str("value") is "true" or "1" or "on";
-        return false;
+        return fallback;
     }
     async Task Send(string m, object? a = null) { try { await _core.Call(m, a); } catch (Exception e) { Log.Error(m, e); } }
 
@@ -147,17 +155,17 @@ public sealed partial class App : IDisposable
             var t = Stopwatch.GetTimestamp(); var gap = (t - last) / (double)Stopwatch.Frequency; last = t; if (!slept && !paced && _frames.Count < 60000) _frames.Add(gap * 1000); paced = false;
             var dt = slept ? .010f : (float)Math.Min(gap, .05); _now += slept ? gap : dt; // timers follow real time across a rest; motion does not jump
             var moving = Step(dt);
-            if (_hidden) { _e.Begin(); _e.End(1); slept = true; _wake.WaitOne(1000); continue; }
+            if (_hidden || Covered) { _e.Begin(); _e.End(1); slept = true; _wake.WaitOne(1000); continue; }
             Picture(); _e.End(1);
             // Nothing is redrawn while nothing changes; the last picture simply stays. The eye's idle breath alone is drawn at about 30 frames a second, 15 while it is small.
-            if (!moving && _draw.IsEmpty && _eye.Breathing) { slept = false; paced = true; _wake.WaitOne(_eye.R.V < 40 ? 50 : 17); }
+            if (!moving && _draw.IsEmpty && _eye.Breathing) { slept = false; paced = true; _wake.WaitOne(_eye.R.V < 40 ? _eye.Wall != null ? 33 : 50 : 17); }
             else if (!moving && _draw.IsEmpty) { slept = true; _wake.WaitOne(_askBy > 0 || _panels.Any(p => p.Until < double.MaxValue) || _capTill > 0 ? 250 : 5000); } else slept = false;
         }
     }
 
     bool Step(float dt)
     {
-        _e.Time = (float)(_now % 1000); _eye.Off = _live && !_online && !_preview && !_eye.Booting; _eye.Duo = false; /* one eye at a time in the centre: EREN takes AIZEN's place while it is active */ _eye.Wall = _hud ? _paper : null; _pit.Bare = _eye.Wall != null; var m = _eye.Step(dt);
+        _e.Time = (float)(_now % 1000); _eye.Off = _live && !_online && !_preview && !_eye.Booting; _eye.Duo = false; /* one eye at a time in the centre: EREN takes AIZEN's place while it is active */ _eye.Wall = _hud || OnDesk ? _paper : null; Panel.Look = _results; _e.Frost = _hud || _seen == Seen.Desktop && !_hidden && _exitAt == 0 ? _frost : null; _pit.Bare = _hud && _eye.Wall != null; if (OnDesk && !_paperTried) { _paperTried = true; _paper = Wall(); } var m = _eye.Step(dt);
         if (_eye.State is State.Listening or State.Speaking)
         {
             if (_levelDemo) _levelTo = (float)Math.Max(0, .42 + .40 * Math.Sin(_now * 9.1) * Math.Sin(_now * 2.3 + 1) + .22 * Math.Sin(_now * 23)) * (Math.Sin(_now * 1.7) > -.75 ? 1 : .05f); else _levelTo *= MathF.Exp(-dt * 5);
@@ -169,7 +177,7 @@ public sealed partial class App : IDisposable
             var p = _panels[i]; m |= p.Step(dt); if (_now > p.Until && !p.Hover && !p.Held && !p.Kept && p.Leaving < 0) { p.Dismiss(); m = true; }
             if (p.Gone) { _panels.RemoveAt(i); Untouch(p.Id); Rects(); Home(); m = true; }
         }
-        _bar.Step(dt); m |= !_bar.Still; StepHud(dt); m |= !_pit.In.Still; if (!_unseen && _gaze == null && (_eye.Hud || _eye.State != State.Ambient || _eye.Deep && !_eye.Parked) && Native.GetCursorPos(out var cur)) _eye.Look((cur.X - _eye.X.V) / 620f, (cur.Y - _eye.Y.V) / 420f);
+        _bar.Step(dt); m |= !_bar.Still; StepHud(dt); StepFront(); m |= !_pit.In.Still; if (!_unseen && _gaze == null && (_eye.Hud || _eye.State != State.Ambient || _eye.Deep && !_eye.Parked) && Native.GetCursorPos(out var cur)) _eye.Look((cur.X - _eye.X.V) / 620f, (cur.Y - _eye.Y.V) / 420f);
         _cap.Step(dt); _micDot.To = _mic ? 1 : 0; _micDot.Step(dt); _capAge += dt; m |= !_cap.Still || !_micDot.Still || _cap.To > 0 && _capAge < 1.2f;
         if (_capTill > 0 && _now > _capTill) { _capTill = 0; _cap.To = 0; Home(); m = true; }
         if (_speakTill > 0 && _now > _speakTill) { _speakTill = 0; _levelDemo = false; _eye.Set(State.Ambient); _cap.To = 0; Home(); m = true; }
@@ -178,7 +186,7 @@ public sealed partial class App : IDisposable
         return m | StepTask(dt);
     }
 
-    Paper? _paper;
+    Paper? _paper; Vortice.Direct3D11.ID3D11ShaderResourceView? _frost;
     /// <summary>On the owner's eye picture: each eye's readout on a leader line (name, what it is doing, a sync figure, a level meter),
     /// and three small labels along its frame. The readout opens on the same side as the frame, away from the side panels.</summary>
     void Tags()
@@ -214,7 +222,7 @@ public sealed partial class App : IDisposable
     }
     void Picture()
     {
-        _e.Begin(); _pit.Render(); var (gx, gy) = _eye.Gaze; if (_eye.Wall == null) _pit.Dial(_eye.X.V, _eye.Y.V, _eye.R.V, gx, gy, _eye.Turn); foreach (var p in _panels) if (p is not Picker) p.Draw(); _eye.Draw(); Tags(); if (Of("picker") is { } pick) pick.Draw(); Captions(); Bar(); Pointer(); if (_preview && _eye.State != State.Ambient) { var b = _t.Set("Preview", Role.Label, 14, 200, 1); float r = _eye.R.V, py = _hud ? _eye.Y.V + Cockpit.Size(r) * 238 - 13 : _eye.Y.V - r * (_eye.Deep ? 1.42f : 1.75f) - 22; _e.Layer(); _e.Quad(Fx.Glass, _eye.X.V - b.W / 2 - 12, py - 4, b.W + 24, b.H + 8, Tone.Ice, new(1, 0, .88f, 8), new(b.W + 24, b.H + 8, 1, 0)); _e.Quad(Fx.Text, _eye.X.V - b.W / 2 - Words.Pad, py - Words.Pad, b.TexW, b.TexH, Tone.Amber, new(1, .4f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -1); }
+        _e.Begin(); _pit.Render(); var (gx, gy) = _eye.Gaze; if (_eye.Wall == null || !_hud) _pit.Dial(_eye.X.V, _eye.Y.V, _eye.R.V, gx, gy, _eye.Turn); _eye.Below = !_hud && _eye.Wall != null; if (_eye.Below) { _eye.Under(); Tags(); } foreach (var p in _panels) if (p is not Picker && Drawn(p)) p.Draw(); _eye.Draw(); if (!_eye.Below) Tags(); if (Of("picker") is { } pick) pick.Draw(); Captions(); Bar(); if (!Behind || _hud || _mark != null || _panels.Any(p => p.Over && p.Leaving < 0)) Pointer(); /* the pointer of a result waits with it; one marking something in the app still shows */ if (_preview && _eye.State != State.Ambient) { var b = _t.Set("Preview", Role.Label, 14, 200, 1); float r = _eye.R.V, py = _hud ? _eye.Y.V + Cockpit.Size(r) * 238 - 13 : _eye.Y.V - r * (_eye.Deep ? 1.42f : 1.75f) - 22; _e.Layer(); _e.Quad(Fx.Glass, _eye.X.V - b.W / 2 - 12, py - 4, b.W + 24, b.H + 8, Tone.Ice, new(1, 0, .88f, 8), new(b.W + 24, b.H + 8, 1, 0)); _e.Quad(Fx.Text, _eye.X.V - b.W / 2 - Words.Pad, py - Words.Pad, b.TexW, b.TexH, Tone.Amber, new(1, .4f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -1); }
         if (_micDot.V > .01f) { float r = _eye.R.V, x = _eye.X.V + r * 1.3f + 8, y = _eye.Y.V + (r < 40 ? 0 : r * 1.05f); _e.Layer(); _e.Quad(Fx.Disc, x - 10, y - 10, 20, 20, Tone.Black.Al(.9f * _micDot.V), new(7.5f, 0, 0, 0), new(20, 0, 0, 0)); _e.Quad(Fx.Disc, x - 7, y - 7, 14, 14, (_eye.State == State.Ambient ? Tone.Ice : Accent).Al(_micDot.V), new(4, 0, 0, 0), new(14, 0, 0, 0)); }
     }
     Vector4 Accent => Vector4.Lerp(Tone.Cyan, Tone.Crimson, _e.Crimson);
@@ -232,13 +240,24 @@ public sealed partial class App : IDisposable
             }
             Under(_heard, Tone.Mist, Role.Body, 17); Under(_said.Length > 0 ? _said : _step, Tone.Ice, Role.Title, 19); return;
         }
+        if ((Behind || Showing || _aside) && !_typing && _eye.R.V < 40)
+        {   // in the corner, both lines stand to the left of the small eye, AIZEN's lowest, so they cover as little of the app as possible
+            float bottom = _eye.Y.V + _eye.R.V + 6; void Stack(string s, Vector4 c, Role role, float size)
+            {
+                if (s.Length == 0) return; if (s.Length > 160) s = "…" + s[(s.IndexOf(' ', s.Length - 156) + 1)..];
+                var b = _t.Set(s, role, size, 330, 4); float w = (b.Lines > 1 ? 330 : b.W) + 40, h = b.H + 22, x = _eye.X.V - _eye.R.V * 1.6f - 10 - w, top = bottom - h; var q = Mo.Out(_cap.V);
+                _e.Layer(); if (Panel.Look is "reel" or "wall" or "file") _e.Quad(Fx.Card, x - 20, top - 20, w + 40, h + 40, Tone.Cyan.Al(_cap.V * Mo.Out(q)), new(.06f, 1, .3f, .55f), new(w, h, Panel.Look == "file" ? h / 2 : 16, 20), new(0, 0, 0, 3)); else _e.Quad(Fx.Glass, x, top, w, h, Tone.Ice.Al(_cap.V), new(q, 1, .88f, 14), new(w, h, .85f, 1 - _cap.V));
+                _e.Quad(Fx.Text, x + 20 - Words.Pad, top + 11 - Words.Pad, b.TexW, b.TexH, c.Al(_cap.V), new(Mo.Sat(_capAge / .5f), .5f, 0, .6f), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -2); bottom = top - 8;
+            }
+            Stack(_said.Length > 0 ? _said : _step, Tone.Ice, Role.Title, 16); Stack(_heard, Tone.Mist, Role.Body, 15); return;
+        }
         float rise = 0; void Side(string s, bool left, Vector4 c, Role role, float size)
         {
             if (s.Length == 0) return; if (s.Length > 190) s = "…" + s[(s.IndexOf(' ', s.Length - 186) + 1)..];
             var b = _t.Set(s, role, size, 390, 5); float w = (b.Lines > 1 ? 390 : b.W) + 44, h = b.H + 26, x = left ? _eye.X.V - r - w : _eye.X.V + r; var q = Mo.Out(_cap.V);
             // with a window already standing on the left, both lines go to the right, one above the other
             if (left && _panels.Any(p => p.Leaving < 0 && p.X.V + p.W > x - 8 && p.X.V < x + w && p.Y.V + p.H > y - h / 2 && p.Y.V < y + h / 2)) { left = false; x = _eye.X.V + r; rise = h + 8; y -= _said.Length > 0 || _step.Length > 0 ? h / 2 + 4 : 0; } else if (rise > 0) y = _eye.Y.V + h / 2 + 4;
-            _e.Layer(); _e.Quad(Fx.Glass, x, y - h / 2, w, h, Tone.Ice.Al(_cap.V), new(q, left ? 1 : 0, .88f, 16), new(w, h, .85f, 1 - _cap.V));
+            _e.Layer(); if (Panel.Look is "reel" or "wall" or "file") _e.Quad(Fx.Card, x - 20, y - h / 2 - 20, w + 40, h + 40, Tone.Cyan.Al(_cap.V * Mo.Out(q)), new(.06f, 1, .3f, .55f), new(w, h, Panel.Look == "file" ? MathF.Min(h / 2, 22) : 16, 20), new(0, 0, 0, 3)); else _e.Quad(Fx.Glass, x, y - h / 2, w, h, Tone.Ice.Al(_cap.V), new(q, left ? 1 : 0, .88f, 16), new(w, h, .85f, 1 - _cap.V));
             _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(h, 17, 1) * Matrix4x4.CreateRotationZ(MathF.PI / 2) * Matrix4x4.CreateTranslation(left ? x + w + 5 : x - 5, y - h / 2, -3), Accent.Al(_cap.V), new(q, .4f, 0, 0), new(h, 17, 2.4f, 0));
             _e.Quad(Fx.Text, x + 22 - Words.Pad, y - h / 2 + 13 - Words.Pad, b.TexW, b.TexH, c.Al(_cap.V), new(left ? 1 : Mo.Sat(_capAge / .5f), .5f, 0, left ? 0 : .6f), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -2);
         }
@@ -250,7 +269,7 @@ public sealed partial class App : IDisposable
     (float X, float Y, float R) Rest => (_work.Right - 62, Bottom - 42, 25); (float X, float Y, float R) Front => (_w / 2f, Bottom - 118, 72); /* AIZEN and EREN take the same place and size */
     void Home(bool jump = false)
     {
-        if (_eye.Booting) return; var big = _hud || _typing || _eye.State != State.Ambient || _eye.Deep && !Resting || _capTill > 0; var (x, y, r) = _hud ? HudFront : big ? Front : Rest; if (!big) { _gaze = null; _eye.Look(0, 0); }
+        if (_eye.Booting) return; var big = _hud || _typing || !Behind && !Showing && !_aside && (_eye.State != State.Ambient || _eye.Deep && !Resting || _capTill > 0); /* with an app in front the eye keeps to its corner, even while talking */ var (x, y, r) = _hud ? HudFront : big ? Front : Rest; if (!big) { _gaze = null; _eye.Look(0, 0); }
         if (jump) { _eye.X.Jump(x); _eye.Y.Jump(y); _eye.R.Jump(r); } else { _eye.X.To = x; _eye.Y.To = y; _eye.R.To = r; }
         if (_hud) return; var look = big ? _panels.LastOrDefault(p => p.Leaving < 0 && p is not Review) : null; _eye.Look(look == null ? 0 : (look.X.To + look.W / 2 - x) / 700, look == null ? 0 : (look.Y.To + look.H / 2 - y) / 700);
     }
@@ -261,7 +280,7 @@ public sealed partial class App : IDisposable
         float l = 54, rr = _w - p.W - 54, b = Bottom - 24 - p.H, mid = (_w - p.W) / 2;
         Vector2[] w = p switch
         {
-            Today => [new(l, 84), new(rr, 84)], GuidePanel gp => [new(mid, Math.Max(54, (Bottom - gp.Most) / 2 + 10))], Knowledge => [new(rr, 92), new(l, 92)], Answer or Approval => [new(rr, 110), new(l, 110), new(mid, 90)], Steps => [new(l, b), new(rr, b), new(l, 96)],
+            Today => [new(l, 84), new(rr, 84)], GuidePanel => [new(0, 0)], Knowledge => [new(rr, 92), new(l, 92)], Answer or Approval => [new(rr, 110), new(l, 110), new(mid, 90)], Steps => [new(l, b), new(rr, b), new(l, 96)],
             Instrument => [new(mid, 56), new(rr, 64), new(l, 64)], Research => [new(mid, 84), new(l, b), new(rr, b)], _ => [new(l, b), new(rr, b), new(l, 90)],
         };
         bool Free(Vector2 a) => a.Y >= 8 && _panels.All(o => o == p || o.Leaving >= 0 || a.X + p.W + 10 < o.X.To || o.X.To + o.W + 10 < a.X || a.Y + p.H + 6 < o.Y.To || o.Y.To + o.H + 6 < a.Y);
@@ -282,7 +301,7 @@ public sealed partial class App : IDisposable
         {
             var a = Slot(p); p.X.Jump(a.X); p.Y.Jump(a.Y); p.Right = p.Framed ? a.X + p.W / 2 > _w / 2f : false; p.Build(); p.Yaw = p.Framed ? 0f : 0; p.Age = 0; p.Clock = _still ? null : _s.Play("panel", _eye.Booting ? .6f : .85f);
         }
-        p.Origin = new(_eye.X.V, _eye.Y.V); p.Acted = (id, b) => Act(id, b); p.Until = seconds > 0 ? _now + seconds : double.MaxValue; _panels.Add(p); Touch(p); Rects(); Flow(); Home(); return p;
+        p.Over = Behind && !Fixed(p.Id); p.Origin = new(_eye.X.V, _eye.Y.V); p.Acted = (id, b) => Act(id, b); p.Until = seconds > 0 ? _now + seconds : double.MaxValue; _panels.Add(p); Touch(p); Rects(); Flow(); Home(); return p;
     }
     Panel? Of(string id) => _panels.FirstOrDefault(p => p.Id == id);
     void Rects() { var l = _panels.Where(p => p.Leaving < 0).ToArray(); _rectIds = [.. l.Select(p => p.Id)]; _rects = [.. l.Select(p => p.Bounds)]; TellPanels(); }
@@ -292,7 +311,7 @@ public sealed partial class App : IDisposable
     void Touch(Panel p)
     {
         if (_unseen) return;
-        var id = p.Id; int x = (int)p.X.To, y = (int)p.Y.To, w = (int)(p.W * p.Zoom), h = (int)(p.H * p.Zoom);
+        var id = p.Id; int x = Drawn(p) ? (int)p.X.To : -8000, y = (int)p.Y.To, w = (int)(p.W * p.Zoom), h = (int)(p.H * p.Zoom);
         Ui(() =>
         {
             if (_touch.TryGetValue(id, out var o)) { o.Move(x, y, w, h); return; }
@@ -337,7 +356,7 @@ public sealed partial class App : IDisposable
     string Report()
     {
         var f = _frames.ToArray(); _frames.Clear(); Array.Sort(f); var at = string.Join(" ", _panels.Select(p => $"{p.Id}@{p.X.V:0},{p.Y.V:0},{p.W:0}x{p.H:0}")); var eyes = _eye.Wall is { } wp ? $"; eyes AIZEN {wp.A.X:0.0},{wp.A.Y:0.0} r{wp.A.Z:0.0} EREN {wp.B.X:0.0},{wp.B.Y:0.0} r{wp.B.Z:0.0} on {_w}x{_h}" : ""; var mem = $"working set {Environment.WorkingSet / 1048576} MB, processor time {Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds:0} ms";
-        return f.Length < 5 ? $"frames {f.Length}; {at}; {mem}{eyes}" : $"frames {f.Length}; median {f[f.Length / 2]:0.00} ms; p95 {f[(int)(f.Length * .95)]:0.00}; p99 {f[(int)(f.Length * .99)]:0.00}; max {f[^1]:0.00}; over 12 ms {f.Count(x => x > 12)}; {at}; {mem}{eyes}";
+        eyes += $"; front {_seen}; cockpit {(_hud ? "open" : "closed")}; eye {_eye.X.To:0},{_eye.Y.To:0} r{_eye.R.To:0}"; return f.Length < 5 ? $"frames {f.Length}; {at}; {mem}{eyes}" : $"frames {f.Length}; median {f[f.Length / 2]:0.00} ms; p95 {f[(int)(f.Length * .95)]:0.00}; p99 {f[(int)(f.Length * .99)]:0.00}; max {f[^1]:0.00}; over 12 ms {f.Count(x => x > 12)}; {at}; {mem}{eyes}";
     }
 
     nint? Hub(uint m, nint w, nint l)

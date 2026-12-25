@@ -48,13 +48,15 @@ public sealed class Side
     public bool FocusRun, FocusBreak; public double FocusLeft = 25 * 60, FocusAt;
     public (string Id, string State)[] Links = []; public string VoiceState = "Ready", VoiceNote = "", Address = "sir"; public bool Mic;
     public double Spot = -1; public string? SpotId; public bool Dark;
+    /// <summary>The look chosen for results, which the cockpit wears too: reel, wall or file. Count is how many panels are shown.</summary>
+    public string Style = "reel"; public int Count = 6;
     public JsonElement? Part(string name) => Got && Feeds.ValueKind == JsonValueKind.Object && Feeds.TryGetProperty(name, out var v) && v.ValueKind != JsonValueKind.Null ? v : null;
 }
 
 /// <summary>One glass card at the side of the cockpit: rounded, denser at the top-left where the light enters, a hairline round it and one soft glow.</summary>
 public sealed class Card(Engine e, Words w, string kind, Readings r, Side s, Func<double> now) : Panel(e, w)
 {
-    public readonly string Kind = kind; public override string Id => "card." + Kind; public override string Name => Catalog.Of(Kind)?.Name ?? Kind;
+    public readonly string Kind = kind; public int Number = 1; public override string Id => "card." + Kind; public override string Name => Catalog.Of(Kind)?.Name ?? Kind;
     public override void Build() { W = 340; H = 232; Framed = false; }
     protected override (float X, float Y) CloseAt => (-900, -900);
     protected override bool Live => true;
@@ -79,6 +81,33 @@ public sealed class Card(Engine e, Words w, string kind, Readings r, Side s, Fun
     { var b = T.Set(t, Role.Body, 11.5f, 200, 1); float wd = b.W + 16; Box(right - wd, y, wd, 20, 10, (up ? Ok : Bad).Al(.16f)); Say(t, Role.Body, 11.5f, right - wd + 8, y + 2.5f, wd, up ? Ok : Bad); return wd; }
     void Tile(float x, float y, float w, float h) => Box(x, y, w, h, 12, White.Al(.05f));
     bool Pad(string id, float x, float y, float w, float h) { Touches.Add(new(id, x, y, w, h)); var hot = Hover && In(x, y, w, h); Box(x, y, w, h, 12, (hot ? Accent : White).Al(hot ? .22f : .05f)); return hot; }
+    /// <summary>The result screens' own shapes: mode 0 glass, 1 a flat colour.</summary>
+    void Shape(float x, float y, float w, float h, float r, Vector4 c, float mode = 1, float glow = 0, float dark = 0, float density = .92f, float hair = .22f, float top = .3f, float z = 0, float tint = 0)
+    { float m = glow > 0 ? 26 : 2; E.Quad(Fx.Card, x - m, y - m, w + 2 * m, h + 2 * m, c, new(tint, density, hair, top), new(w, h, r, m), new(glow, dark, 0, mode), z: z); }
+    /// <summary>A sheet of frosted glass: the desktop's picture blurred behind it, tinted by c as much as tint says.</summary>
+    void Frost(float x, float y, float w, float h, float r, Vector4 c, float tint = 0, float density = 1, float hair = .20f, float top = .55f, float glow = 0, float z = 0) => Shape(x, y, w, h, r, c, 3, glow, s.Dark ? 1 : 0, density, hair, top, z, tint);
+    /// <summary>Words drawn in points of light, as the Dot-Matrix Wall draws its values.</summary>
+    Block Dots(string t, float size, float x, float y, float width, Vector4 c, float pitch, float q)
+    { var b = T.Set(t, Role.Numeral, size, width, 1); if (q > 0) E.Quad(Fx.Photo, x - Words.Pad, y - Words.Pad, b.TexW, b.TexH, c, new(q, 0, 0, 0), new(b.TexW, b.TexH, 0, 3), new(pitch, 0, 0, 0), tex: b.View); return b; }
+    float Pill(float x, float y, string t, bool right = false)
+    { var b = T.Set(t, Role.Body, 12, 220, 1); float wd = b.W + 20, x0 = right ? x - wd : x; Shape(x0, y, wd, 24, 10, new(1, 1, 1, .12f)); Say(t, Role.Body, 12, x0 + 10, y + 4, wd, new(.86f, .92f, .97f, 1)); return wd; }
+    /// <summary>The one value a panel is about, for the Dot-Matrix Wall: what it says, the line under it, and the word at its foot.</summary>
+    (string Big, string Line, string Foot)? Hero()
+    {
+        switch (Kind)
+        {
+            case "weather" when s.Part("weather") is { } wx && !wx.TryGetProperty("none", out _):
+            { var d = wx.GetProperty("days").EnumerateArray().FirstOrDefault(); var hl = d.ValueKind == JsonValueKind.Object ? $" · H {d.GetProperty("max").GetDouble():0}° L {d.GetProperty("min").GetDouble():0}°" : ""; return ($"{wx.GetProperty("temp").GetDouble():0}°", Cap(wx.GetProperty("words").GetString()) + hl, (wx.GetProperty("place").GetString() ?? "").ToUpperInvariant()); }
+            case "status": return ($"{(r.Cpu + r.Ram + r.Gpu) / 3 * 100:0}%", $"Processor {r.Cpu * 100:0}% · Memory {r.Ram * 100:0}% · {Readings.Rate(r.Down)}", "LIVE");
+            case "stocks" when s.Part("stocks") is { ValueKind: JsonValueKind.Array } st && st.GetArrayLength() > 0:
+            { var a = st.EnumerateArray().ToArray(); var f = a[0]; var rest = string.Join(" · ", a.Skip(1).Take(2).Select(x => $"{x.GetProperty("name").GetString()} {Money(x.GetProperty("price").GetDouble(), x.GetProperty("currency").GetString() ?? "")}")); return (f.GetProperty("price").GetDouble().ToString("#,0", C), Pct(f.GetProperty("change").GetDouble()) + (rest.Length > 0 ? " · " + rest : ""), (f.GetProperty("name").GetString() ?? "MARKETS").ToUpperInvariant()); }
+            case "crypto" when s.Part("crypto") is { ValueKind: JsonValueKind.Array } cr && cr.GetArrayLength() > 0:
+            { var a = cr.EnumerateArray().ToArray(); var f = a[0]; var rest = string.Join(" · ", a.Skip(1).Take(2).Select(x => $"{x.GetProperty("symbol").GetString()} {Money(x.GetProperty("price").GetDouble())}")); return (f.GetProperty("price").GetDouble().ToString(f.GetProperty("price").GetDouble() >= 1000 ? "#,0" : "#,0.00", C), Pct(f.GetProperty("change").GetDouble()) + (rest.Length > 0 ? " · " + rest : ""), (f.GetProperty("name").GetString() ?? "CRYPTO").ToUpperInvariant()); }
+            case "battery" when r.Battery >= 0: return ($"{r.Battery}%", r.Charging ? "Charging, connected to power" : r.Battery < 20 ? "Low, plug in soon" : "Running on battery", r.Charging ? "PLUGGED IN" : "ON BATTERY");
+            case "network": return (Readings.Rate(r.Down), $"Up {Readings.Rate(r.Up)}", (s.NetName.Length > 0 ? s.NetName : "NETWORK").ToUpperInvariant());
+            default: return null;
+        }
+    }
     static string Ago(long unix) { if (unix <= 0) return ""; var m = (DateTimeOffset.Now - DateTimeOffset.FromUnixTimeSeconds(unix)).TotalMinutes; return m < 1 ? "just now" : m < 60 ? $"{m:0} min ago" : m < 60 * 24 ? $"{m / 60:0} h ago" : $"{m / 1440:0} d ago"; }
     static string When(long unix) { var t = DateTimeOffset.FromUnixTimeSeconds(unix).ToLocalTime(); var d = (t.Date - DateTime.Today).Days; return (d == 0 ? "" : d == 1 ? "Tomorrow " : t.ToString("ddd ", C)) + t.ToString("h:mm tt", C).ToLowerInvariant(); }
     static string Money(double v, string cur = "") { var sym = cur switch { "INR" => "₹", "USD" or "" => "$", "EUR" => "€", "GBP" => "£", _ => "" }; return sym + (v >= 1000 ? v.ToString("#,0", C) : v >= 1 ? v.ToString("#,0.00", C) : v.ToString("0.0000", C)); }
@@ -87,10 +116,26 @@ public sealed class Card(Engine e, Words w, string kind, Readings r, Side s, Fun
     protected override void Paint()
     {
         var k = Catalog.Of(Kind)!; float q = Show(-.2f, .45f); var spot = s.SpotId == Kind && now() < s.Spot ? (float)Math.Clamp((s.Spot - now()) / 2.5, 0, 1) : 0;
-        E.Quad(Fx.Card, -26, -26 + (1 - Mo.Out(q)) * 14, W + 52, H + 52, Accent.Al(q), new(.16f, .80f, .10f + .25f * spot + (Hover ? .08f : 0), .16f), new(W, H, 22, 26), new(.42f + .5f * spot + (Hover ? .2f : 0), s.Dark ? 1 : 0, 0, 0), z: 2);
-        if (q < .05f) return;
-        Box(20, 18, 30, 30, 10, Accent.Al(.18f)); Say(k.Icon, Role.Icon, 15, 20, 25, 30, Ink, center: true); Say(k.Name.ToUpperInvariant(), Role.Title, 12.5f, 60, 24, 190, Head_);
-        string? meta = null; var x = 20f; var wd = W - 40;
+        var look = s.Style; var keep = E.Alpha; E.Alpha *= Mo.Out(q); float rise = (1 - Mo.Out(q)) * 14; var lit = Math.Max(spot, Hover ? .6f : 0);
+        if (look == "file")
+        {
+            // the left three are papers in one folder, the right three index cards with two more behind each
+            var slate = new Vector4(.55f, .66f, .80f, 1);
+            if (!Right) { Frost(-18, -12 + rise, W + 36, H + 28, 22, slate, .30f, .92f, .14f, z: 8); if (Number == 1) { Frost(-18, -46 + rise, 206, 40, 16, slate, .30f, .92f, .14f, z: 8); Say("FILE · TODAY", Role.Title, 12, 0, -36 + rise, 190, Head_); } }
+            else { Frost(12, -10 + rise, W, H, 20, slate, .2f, .55f, .12f, z: 8); Frost(6, -5 + rise, W, H, 20, slate, .2f, .75f, .14f, z: 6); }
+            Frost(0, rise, W, H, 18, White, 0, 1, .16f + .5f * lit, glow: .35f * lit, z: 2);
+        }
+        else if (look == "wall") Frost(0, rise, W, H, 22, White, 0, 1, .18f + .55f * lit, glow: .3f * lit, z: 2);
+        else Frost(0, rise, W, H, 26, Accent, .18f, 1, .22f + .5f * lit, .7f, glow: .35f * lit, z: 2);
+        E.Alpha = keep; if (q < .05f) return;
+        string? meta = null; var x = 20f; var wd = W - 40; var hero = look == "wall" ? Hero() : null;
+        if (hero is { } hv)
+        {
+            Say($"{Number:00}", Role.Title, 13, 20, 22, 30, Mut.Al(.7f)); Say(k.Name.ToUpperInvariant(), Role.Title, 13, 52, 22, 200, Head_);
+            var big = hv.Big.Length > 7 ? 44 : 56; Dots(hv.Big, big, 20, 56, wd, new(.92f, .96f, 1, 1), big > 50 ? 5.2f : 4.6f, Mo.Out(q)); Say(hv.Line, Role.Body, 12.5f, 20, 138, wd, Head_, lines: 2);
+            Say(hv.Foot, Role.Title, 11, 20, H - 30, wd - 60, Mut); Say($"{Number} / {s.Count}", Role.Title, 11, 20, H - 30, wd, Accent, right: true);
+            return;
+        }
         switch (Kind)
         {
             case "status":
@@ -226,7 +271,14 @@ public sealed class Card(Engine e, Words w, string kind, Readings r, Side s, Fun
                 break;
             }
         }
-        if (meta != null) Say(meta, Role.Body, 12, 150, 25, W - 170, Mut, right: true);
+        switch (look)
+        {
+            case "wall": Say($"{Number:00}", Role.Title, 13, 20, 22, 30, Mut.Al(.7f)); Say(k.Name.ToUpperInvariant(), Role.Title, 13, 52, 22, 200, Head_); Say(meta != null ? $"{meta} · {Number} / {s.Count}" : $"{Number} / {s.Count}", Role.Title, 11, 150, 24, W - 170, Accent, right: true); break;
+            case "file": Say(k.Name.ToUpperInvariant(), Role.Title, 11.5f, 20, 24, 200, Mut); if (meta != null) Pill(W - 18, 18, meta, true); break;
+            default:
+                Shape(18, 16, 32, 32, 16, Vector4.Lerp(new(.10f, .47f, .98f, 1), new(.48f, .25f, .92f, 1), E.Crimson), glow: .25f); Say($"{Number:00}", Role.Label, 12, 18, 25, 32, Tone.Ice, center: true);
+                Say(k.Name, Role.Title, 16, 60, 22, 170, Tone.Ice); if (meta != null) Pill(W - 18, 19, meta, true); break;
+        }
     }
     static string Cap(string? t) => string.IsNullOrEmpty(t) ? "" : char.ToUpperInvariant(t[0]) + t[1..];
     static string Look(string id) => id switch { "calendar" => "Calendar", "drive" => "Drive", "github" => "GitHub", "gmail" => "Gmail", "phone" => "Phone", "sheets" => "Sheets", "youtube" => "YouTube", "slack" => "Slack", "notion" => "Notion", _ => id.Length > 0 ? char.ToUpperInvariant(id[0]) + id[1..] : id };
@@ -240,7 +292,8 @@ public sealed class Rail(Engine e, Words w, Side s, Func<string[]> show, Func<do
     protected override void Paint()
     {
         float q = Show(-.2f, .45f); var ids = show(); H = 20 + ids.Length * 50 + 12 + 50;
-        E.Quad(Fx.Card, -20, -20, W + 40, H + 40, Vector4.Lerp(Accent, Tone.Ice, .35f).Al(q), new(.28f, .72f, .18f, .30f), new(W, H, 29, 20), new(.35f, s.Dark ? 1 : 0, 0, 0), z: 2);
+        if (Glassy) E.Quad(Fx.Card, -20, -20, W + 40, H + 40, Accent.Al(q), new(.12f, 1, .22f, .55f), new(W, H, 29, 20), new(.25f, s.Dark ? 1 : 0, 0, 3), z: 2);
+        else E.Quad(Fx.Card, -20, -20, W + 40, H + 40, Vector4.Lerp(Accent, Tone.Ice, .35f).Al(q), new(.28f, .72f, .18f, .30f), new(W, H, 29, 20), new(.35f, s.Dark ? 1 : 0, 0, 0), z: 2);
         for (int i = 0; i < ids.Length; i++)
         {
             var k = Catalog.Of(ids[i])!; float cy = 10 + i * 50; Touches.Add(new("spot." + k.Id, 9, cy, 40, 40)); bool hot = Hover && In(9, cy, 40, 40), on = s.SpotId == k.Id && now() < s.Spot;
@@ -261,7 +314,8 @@ public sealed class Picker(Engine e, Words w, Side s) : Panel(e, w)
     protected override void Paint()
     {
         float q = Show(-.2f, .4f); var A = Accent;
-        E.Quad(Fx.Card, -30, -30 + (1 - Mo.Out(q)) * 18, W + 60, H + 60, A.Al(q), new(.10f, 1, .14f, .16f), new(W, H, 28, 30), new(.5f, s.Dark ? 1 : 0, 0, 0), z: 2); E.Quad(Fx.Card, -30, -30, W + 60, H + 60, new Vector4(.008f, .022f, .045f, .55f * q), new(0, 1, 0, 0), new(W, H, 28, 30), new(0, 1, 0, 0), z: 3); if (q < .05f) return;
+        if (Glassy) E.Quad(Fx.Card, -30, -30 + (1 - Mo.Out(q)) * 18, W + 60, H + 60, A.Al(q), new(.10f, 1, .22f, .55f), new(W, H, 28, 30), new(.35f, s.Dark ? 1 : 0, 0, 3), z: 2);
+        else { E.Quad(Fx.Card, -30, -30 + (1 - Mo.Out(q)) * 18, W + 60, H + 60, A.Al(q), new(.10f, 1, .14f, .16f), new(W, H, 28, 30), new(.5f, s.Dark ? 1 : 0, 0, 0), z: 2); E.Quad(Fx.Card, -30, -30, W + 60, H + 60, new Vector4(.008f, .022f, .045f, .55f * q), new(0, 1, 0, 0), new(W, H, 28, 30), new(0, 1, 0, 0), z: 3); } if (q < .05f) return;
         Text("Choose your side panels", Role.Title, 24, 30, 26, 700, Tone.Ice, 0, 1, -3, hot: 0);
         Text("Six fit beside the eyes: the first three stand at the left, the next three at the right. Click a panel to add it; click a place above to empty it.", Role.Body, 13.5f, 30, 62, 1100, Mut, 0, 1, -3, hot: 0);
         float sw = (W - 60 - 50) / 6f;
@@ -276,11 +330,11 @@ public sealed class Picker(Engine e, Words w, Side s) : Panel(e, w)
         for (int i = 0; i < Catalog.All.Length; i++)
         {
             var k = Catalog.All[i]; float gx = 30 + i % 5 * (gw + 10), gy = 170 + i / 5 * 92; int at = Chosen.IndexOf(k.Id); bool sel = at >= 0, off = !sel && Chosen.Count >= 6, hot = Hover && In(gx, gy, gw, 82) && !off;
-            Touches.Add(new("opt." + k.Id, gx, gy, gw, 82)); var a = off ? .45f : 1;
+            Touches.Add(new("opt." + k.Id, gx, gy, gw, 82)); var a = off ? (Glassy ? .66f : .45f) : 1; var mut = Glassy ? new Vector4(.74f, .81f, .88f, 1) : Mut;
             E.Quad(Fx.Card, gx - 1, gy - 1, gw + 2, 84, (sel ? A : Tone.Ice).Al((sel ? .18f : hot ? .09f : .04f) * a), default, new(gw, 82, 16, 1), new(0, 0, 0, 1), z: -1);
             if (sel || hot) E.Quad(Fx.Card, gx - 1, gy - 1, gw + 2, 84, Ink.Al(sel ? .7f : .4f), new(0, 0, 1, 0), new(gw, 82, 16, 1), new(0, 0, 0, 0), z: -2);
             Text(k.Icon, Role.Icon, 16, gx + 14, gy + 12, 24, Ink.Al(a), 0, 1, -3, hot: 0); Text(k.Name, Role.Title, 13.5f, gx + 44, gy + 11, gw - 80, Tone.Ice.Al(a), 0, 1, -3, hot: 0);
-            Text(k.What, Role.Body, 11.5f, gx + 14, gy + 36, gw - 28, Mut.Al(a), 0, 1, -3, hot: 0);
+            Text(k.What, Role.Body, 11.5f, gx + 14, gy + 36, gw - 28, mut.Al(a), 0, 1, -3, hot: 0);
             var (tn, tc) = k.Tag switch { "live" => ("Live", new Vector4(.365f, .792f, .647f, 1)), "net" => ("Internet", new Vector4(.98f, .70f, .36f, 1)), _ => ("On this PC", Ink) }; var tb = T.Set(tn, Role.Body, 10.5f, 200, 1);
             E.Quad(Fx.Card, gx + 13, gy + 57, tb.W + 16, 20, tc.Al(.16f * a), default, new(tb.W + 14, 18, 9, 1), new(0, 0, 0, 1), z: -1); Text(tn, Role.Body, 10.5f, gx + 21, gy + 59, 200, tc.Al(a), 0, 1, -3, hot: 0);
             if (sel) { E.Quad(Fx.Card, gx + gw - 36, gy + 10, 24, 24, Ink, default, new(22, 22, 11, 1), new(0, 0, 0, 1), z: -3); Text((at + 1).ToString(CultureInfo.InvariantCulture), Role.Title, 12, gx + gw - 35, gy + 13, 22, Tone.Black, 0, 1, -4, center: true, hot: 0); }

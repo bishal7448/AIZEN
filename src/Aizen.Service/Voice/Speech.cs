@@ -23,9 +23,11 @@ static class Where
 /// <summary>Cleans, finds and cuts out speech. Runs on one thread, on 32 ms frames.</summary>
 public sealed class Ears : IDisposable
 {
-    readonly VoiceActivityDetector _vad; readonly OnlineSpeechDenoiser? _clean; KeywordSpotter? _spot; OnlineStream? _wake; bool _was; readonly List<float> _keep = []; int _hot, _quiet; readonly float _pause; readonly List<float> _past = []; int _from = -1;
+    readonly VoiceActivityDetector _vad; readonly OnlineSpeechDenoiser? _clean; KeywordSpotter? _spot, _tailSpot; OnlineStream? _wake, _tail; bool _was; readonly List<float> _keep = []; int _hot, _quiet; readonly float _pause; readonly List<float> _past = []; int _from = -1;
     /// <summary>Started: speech is certain. Paused: a short gap, worth starting recognition on. Resumed: the gap wasn't the end. Finished: the turn is over.</summary>
     public event Action? Started; public event Action<float[]>? Paused; public event Action? Resumed; public event Action<float[]>? Finished; public event Action? Woken; public bool Wake { get; private set; }
+    /// <summary>One of the spoken orders in <see cref="Orders"/> was heard; the argument is its name, such as "stop".</summary>
+    public event Action<string>? Ordered;
 
     /// <param name="pause">Silence that ends a turn. Shorter feels quicker but cuts people off.</param>
     public Ears(bool denoise, float pause = .55f)
@@ -36,6 +38,8 @@ public sealed class Ears : IDisposable
 
     /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake. Set from the bench in tests/Aizen.VoiceLab.</summary>
     public static float Boost = 2.0f, Sure = .10f;
+    /// <summary>The same for "listening" after "stop", which has a spotter of its own; the bench in tests/Aizen.VoiceLab (orders tail) chose these.</summary>
+    public static float TailBoost = 2.0f, TailSure = .10f;
 
     public void EnableWake(bool on)
     {
@@ -44,16 +48,43 @@ public sealed class Ears : IDisposable
         // The library reads the names once, from a file (handed over in memory they lose their accents), so the file is this moment's own.
         var file = Path.Combine(Path.GetTempPath(), $"aizen-names-{Guid.NewGuid():n}.txt"); File.WriteAllText(file, Names(), new UTF8Encoding(false)); c.KeywordsFile = file;
         try { _spot = new(c); _wake = _spot.CreateStream(); } finally { try { File.Delete(file); } catch (IOException) { } }
+        // "listening" has a spotter of its own: the main one starts afresh after hearing "stop", and would miss the start of the next word.
+        // (A second stream on the same spotter is no use: the words given to a stream are added to the spotter's own, "stop" among them.)
+        var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet(); var tail = Orders.First(o => o.Name == "listening").Spellings.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @LISTENING").ToArray();
+        if (tail.Length > 0)
+        {
+            var t = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = TailBoost, KeywordsThreshold = TailSure, FeatConfig = c.FeatConfig, ModelConfig = c.ModelConfig };
+            var tf = Path.Combine(Path.GetTempPath(), $"aizen-tail-{Guid.NewGuid():n}.txt"); File.WriteAllText(tf, string.Join('\n', tail), new UTF8Encoding(false)); t.KeywordsFile = tf;
+            try { _tailSpot = new(t); _tail = _tailSpot.CreateStream(); } finally { try { File.Delete(tf); } catch (IOException) { } }
+        }
     }
     /// <summary>Spellings of the name in the spotter's own word pieces, covering how people say it.</summary>
     static string Names()
     {
         var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet();
         // Taken from what this model really hears across 15 voices, not from how the name is spelled.
+        // The second line is what Windows' own voices, Indian English among them, make of it; "as in", "Asian" and "as an" are heard too, but are everyday words.
         string[] say = ["▁A I Z EN", "▁A I Z E N", "▁A Z EN", "▁I Z EN", "▁A I S EN", "▁HI ▁A I Z EN",
+            "▁E IS EN", "▁E I Z EN", "▁E Y ES ON", "▁E Y Z EN", "▁A Z ON", "▁HE Y ▁E IS EN",
             "▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE", "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"];
-        return string.Join('\n', say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + (s.Contains("▁J") ? " @JARVIS" : " @AIZEN")));
+        var names = say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + (s.Contains("▁J") ? " @JARVIS" : " @AIZEN"));
+        var orders = Orders.Where(o => o.Name != "listening").SelectMany(o => o.Spellings.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @" + o.Name.ToUpperInvariant()));
+        return string.Join('\n', names.Concat(orders));
     }
+    /// <summary>
+    /// Short spoken orders heard on this PC by the same small model as the name, so they work at once and with no internet.
+    /// Each is spelled in the model's own word pieces, several ways, as checked against many voices in tests/Aizen.VoiceLab.
+    /// They only count where the conversation allows them: "stop" while AIZEN is talking, the others once it has been called.
+    /// </summary>
+    public static readonly (string Name, string[] Spellings)[] Orders =
+    [
+        ("stop", ["▁ST O P", "▁S T O P", "▁ST O P ▁ST O P", "▁ST O P ▁TALK ING"]),
+        ("sleep", ["▁GO ▁TO ▁S LE E P", "▁GO ▁TO ▁S L E E P", "▁G O ▁T O ▁S LE E P", "▁THAT ' S ▁ALL", "▁TH AT ' S ▁ALL", "▁THAT S ▁ALL"]),
+        ("background", ["▁STA Y ▁IN ▁BACK G RO UN D", "▁ST A Y ▁IN ▁BACK G RO UN D", "▁IN ▁BACK G RO UN D", "▁IN ▁THE ▁BACK G RO UN D", "▁BACK G RO UN D"]),
+        ("deaf", ["▁ST O P ▁LI S TE N ING", "▁S T O P ▁LI S TE N ING", "▁ST O P ▁LI S T EN ING"]),
+        // "Stop" is heard before "stop listening" ends, so the second word is listened for on its own and counts only just after a "stop".
+        ("listening", ["▁LI S TE N ING", "▁LI S T EN ING"]),
+    ];
 
     public void Hear(float[] frame)
     {
@@ -61,7 +92,8 @@ public sealed class Ears : IDisposable
         if (Wake && _spot != null && _wake != null)
         {
             _wake.AcceptWaveform(Mic.Rate, frame);
-            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); if (_spot.GetResult(_wake).Keyword.Length > 0) { _spot.Reset(_wake); Woken?.Invoke(); } }
+            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); var k = _spot.GetResult(_wake).Keyword; if (k.Length > 0) { _spot.Reset(_wake); if (k is "AIZEN" or "JARVIS") Woken?.Invoke(); else Ordered?.Invoke(k.ToLowerInvariant()); } }
+            if (_tail != null && _tailSpot != null) { _tail.AcceptWaveform(Mic.Rate, frame); while (_tailSpot.IsReady(_tail)) { _tailSpot.Decode(_tail); if (_tailSpot.GetResult(_tail).Keyword == "LISTENING") { _tailSpot.Reset(_tail); Ordered?.Invoke("listening"); } } }
         }
         _vad.AcceptWaveform(frame); while (!_vad.IsEmpty()) _vad.Pop(); var now = _vad.IsSpeechDetected(); _past.AddRange(frame);
         if (now && !_was) { if (_from < 0) _from = Math.Max(0, _past.Count - Mic.Rate * 55 / 100); else if (_quiet > 0) Resumed?.Invoke(); _quiet = 0; } // the detector needs a moment, so reach back for the first word
@@ -73,7 +105,31 @@ public sealed class Ears : IDisposable
     float[] Cut() => [.. _past.Skip(_from).SkipLast(Math.Max(0, _quiet - Mic.Rate * 15 / 100))];
     public void Reset() { _vad.Reset(); _hot = _quiet = 0; _was = false; _from = -1; _keep.Clear(); _past.Clear(); }
     public bool Hearing => _was;
-    public void Dispose() { _vad.Dispose(); _clean?.Dispose(); _wake?.Dispose(); _spot?.Dispose(); }
+    public void Dispose() { _vad.Dispose(); _clean?.Dispose(); _wake?.Dispose(); _tail?.Dispose(); _spot?.Dispose(); _tailSpot?.Dispose(); }
+}
+
+/// <summary>
+/// Decides which spoken orders really were orders. "Stop" counts at once, so AIZEN goes quiet mid-word. The others count only when they end
+/// what was said: "put the background music lower" or "that's all we need today" carry on past the words, and so are left alone.
+/// "Stop" followed at once by "listening" is "stop listening": the spotter hears the first word before the phrase is over.
+/// </summary>
+public sealed class OrderGate
+{
+    (string What, double At)? _waiting; double _stopAt = -9;
+    public static double Follow = 1.6, Finish = 1.1;
+    /// <summary>An order the spotter heard. Returns "stop" at once; the others wait for <see cref="Frame"/>.</summary>
+    public string? Heard(string what, double now)
+    {
+        if (what == "stop") { _stopAt = now; _waiting = null; return "stop"; }
+        if (what == "listening") { if (now - _stopAt > Follow) return null; what = "deaf"; }
+        _waiting = (what, now); return null;
+    }
+    /// <summary>Called for every piece of sound: the waiting order counts once the speech stops, and is dropped if the sentence goes on.</summary>
+    public string? Frame(bool hearing, double now)
+    {
+        if (_waiting is not { } w) return null; if (!hearing) { _waiting = null; return w.What; }
+        if (now - w.At > Finish) _waiting = null; return null;
+    }
 }
 
 public sealed record Heard(string Text, string Lang, double Ms);

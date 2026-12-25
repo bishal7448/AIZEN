@@ -6,7 +6,7 @@ namespace Aizen.Core.Mind;
 /// <summary>The owner's own switch for EREN. Speech recognition rarely spells it right, so near misses count.</summary>
 public static partial class Eren
 {
-    [GeneratedRegex(@"(?<!\w)eren(?!\w)|(?<!\w)(?:aaron|aron|erin|eran|iren|irene|airen)(?= mode)|(?<![\w\p{M}])(?:एरेन|एरन|इरेन|एरिन|ऐरन|ऐरेन)(?![\w\p{M}])|(?<!\w)deep focus(?= (?:mode|on|off))|(?<=(?:turn|switch) o(?:n|ff) (?:your |the )?)deep focus", RegexOptions.IgnoreCase)] private static partial Regex Eye();
+    [GeneratedRegex(@"(?<!\w)eren(?!\w)|(?<!\w)(?:aaron|aron|erin|eran|iren|irene|airen|iran|eron|ehren|aran|arun|errand|erren)(?= mode)|(?<![\w\p{M}])(?:एरेन|एरन|इरेन|एरिन|ऐरन|ऐरेन)(?![\w\p{M}])|(?<!\w)deep focus(?= (?:mode|on|off))|(?<=(?:turn|switch) o(?:n|ff) (?:your |the )?)deep focus", RegexOptions.IgnoreCase)] private static partial Regex Eye();
     [GeneratedRegex(@"(?!x)x")] private static partial Regex Wheel();   // ITACHI's second word; EREN has none
     [GeneratedRegex(@"(?<!\w)(?:off|deactivate|disable|stop|close|end|band|bandh|hata\w*|normal|बंद|बन्द|ऑफ|ऑफ़|हटा\w*|नॉर्मल|रोक\w*)(?!\w)", RegexOptions.IgnoreCase)] private static partial Regex Off();
     [GeneratedRegex(@"(?<!\w)(?:on|activate\w*|enable|start|turn|switch|use|show|mode|chalu|chaalu|dikha\w*|khol\w*|laga\w*|ऑन|ओन|आन|चालू|एक्टिवेट|मोड|शुरू|दिखा\w*|लगा\w*|खोल\w*|जगा\w*)(?!\w)", RegexOptions.IgnoreCase)] private static partial Regex On();
