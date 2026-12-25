@@ -15,17 +15,13 @@ Settings, AI. Choose a service, press "Get a key", paste the key and press Enter
 
 On the free plan Google may use what you say to improve its products. If you don't want that, leave the key out; AIZEN then uses the voice on this PC.
 
-## Google: Gmail, Calendar, Drive, Sheets, YouTube (about 10 minutes, once)
+## Google: Gmail, Calendar, Drive, Sheets, YouTube (one click)
 
-Google requires your own app registration for this.
+1. Settings, Connections, **Sign in with Google**. Your browser opens Google's own page.
+2. Pick your account. Google may say "Google hasn't verified this app" until the app has been through Google's review: press **Advanced**, then **Go to AIZEN**.
+3. Tick what AIZEN may use and press **Continue**. The tab says "AIZEN is connected" and Settings shows the account.
 
-1. Open https://console.cloud.google.com, create a project called AIZEN. Do not add billing.
-2. APIs and Services, Library: enable Gmail API, Google Calendar API, Google Drive API, Google Sheets API, YouTube Data API v3.
-3. Google Auth Platform, Branding: fill in the app name and your email. Audience: External. Add yourself as a test user.
-4. Clients, Create client, Desktop app. Copy the client ID and secret into Settings, Connections.
-5. Press Sign in. Google warns that the app isn't verified; it is yours, so continue.
-
-While the app stays in "Testing", Google ends the sign-in after 7 days. Choosing "In production" avoids that; for your own use it does not need Google's review, but the warning page stays.
+Your password is typed only on Google's page; AIZEN keeps a sign-in token, encrypted for your Windows account. Sign out in the same place.
 
 | Account | AIZEN may | AIZEN can't |
 |---|---|---|
@@ -35,9 +31,14 @@ While the app stays in "Testing", Google ends the sign-in after 7 days. Choosing
 | Sheets | keep one sponsorship sheet that it created; off until you turn it on | see your other sheets |
 | YouTube | read your channel's public figures and uploads | upload, edit or comment |
 
-## GitHub (1 minute)
+A copy you build yourself has no sign-in IDs until you add your own: see [SIGN-IN-SETUP.md](SIGN-IN-SETUP.md). You can also use your own Google client in Settings, Connections, Advanced.
 
-https://github.com/settings/personal-access-tokens, new fine-grained token, public repositories read-only. Paste it in Settings. Shows issues and pull requests assigned to you.
+## GitHub (one click)
+
+1. Settings, Connections, **Sign in with GitHub**. AIZEN shows a short code, copies it, and opens github.com/login/device.
+2. Paste the code, press **Continue**, then **Authorize**. Settings shows "Signed in as …" by itself.
+
+AIZEN only reads: issues and pull requests assigned to you. Prefer a token? Settings, Connections, Advanced takes a fine-grained personal access token.
 
 ## Your phone (about 15 minutes, once)
 

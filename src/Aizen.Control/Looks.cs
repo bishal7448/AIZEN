@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -86,6 +87,13 @@ sealed partial class Window_
         Put(Row("How results are shown", "Cinema Reel puts each chapter on a picture card. Dot-Matrix Wall sets every fact on a wall of tiles in light dots. Case File opens a dossier with photographs and index cards.", Pick("Result screen", [("reel", "Cinema Reel"), ("wall", "Dot-Matrix Wall"), ("file", "Case File")], V("ui.results", "reel"), async v => { await Keep("ui.results")(v); await Go(_at); })),
             Row("The eye when I think deeply", "Both show EREN, in violet. EREN says “EREN mode” when it switches on; Original says “Deep focus”.", Pick("The eye when I think deeply", [("eren", "EREN"), ("original", "Original")], V("eye", "eren"), Keep("eye"))),
             Row("Less motion", "Replaces movement with fades. Windows' own setting is followed too.", Switch("Less motion", On("motion.reduced"), Keep("motion.reduced"))));
+        Put(Row("Eye wallpaper", "AIZEN's picture on the desktop, with AIZEN and EREN in its eyes. Neon lines, Hologram and Night glow redraw it in light, here on this PC; Off puts back the wallpaper you had before.",
+            Pick("Eye wallpaper", Wallpaper.Looks, V("wallpaper.look", "original"), async v =>
+            {
+                if (v is "neon" or "hologram" or "night") Say?.Invoke("Redrawing the wallpaper in light…");
+                string said; try { said = await Wallpaper.Apply(v); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException) { Say?.Invoke("That didn't work: " + e.Message); return; }
+                await Keep("wallpaper.look")(v); Say?.Invoke(said);
+            })));
         Put(Text("The glass of the side panels, frosted or dark, is chosen in the cockpit's panel chooser.", 14.5, Faint).Gap(t: 8));
         return Task.CompletedTask;
     }

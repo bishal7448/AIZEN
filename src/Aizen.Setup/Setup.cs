@@ -18,8 +18,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("AIZEN Setup")]
 [assembly: AssemblyProduct("AIZEN")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 static class Setup
 {
@@ -37,6 +37,47 @@ static class Setup
     /// <summary>A personal build carries the owner's eye picture in "wallpaper"; the public one does not.</summary>
     public static bool HasPaper() { using (var s = Payload()) { if (s == null) return false; using (var z = new ZipArchive(s)) return z.Entries.Any(e => e.FullName.Replace('\\', '/') == "wallpaper/wallpaper.json"); } }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(int a, int n, string s, int f);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool DesktopPicture(int a, int n, StringBuilder s, int f);
+    /// <summary>Keeps a copy of the wallpaper the owner had, as wallpaper\before.*, the first time AIZEN's picture replaces it, so Settings, Looks, Off can put it back.</summary>
+    static string Before(string dir)
+    {
+        var folder = Path.Combine(dir, "wallpaper"); if (!Directory.Exists(folder) || Directory.GetFiles(folder, "before.*").Length > 0) return null;
+        var b = new StringBuilder(520); if (!DesktopPicture(0x73, 520, b, 0)) return null; var now = b.ToString();
+        if (now.Length == 0 || !File.Exists(now) || Path.GetFullPath(now).StartsWith(Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)) return null;
+        var ext = Path.GetExtension(now); if (ext.Length == 0 || ext.Length > 5) ext = ".jpg";
+        try { File.Copy(now, Path.Combine(folder, "before" + ext), true); return "wallpaper\\before" + ext; } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; }
+    }
+    /// <summary>
+    /// A public installer carries where the eyes are (wallpaper.json) but not the picture, which is not the project's to publish. It downloads the picture
+    /// from the link in wallpaper.json ("download") and keeps it only if its SHA-256 matches the one written there ("sha256"), so a changed file is never used.
+    /// A copy already here with that fingerprint, under any name, is used instead of downloading. Returns the picture's place in the list of installed files,
+    /// and whether it is new to this PC; null when there is none (no link, no internet, or a file that doesn't match). AIZEN works without it.
+    /// </summary>
+    static string Fetch(string dir, out bool fresh)
+    {
+        fresh = false; var folder = Path.Combine(dir, "wallpaper"); var json = Path.Combine(folder, "wallpaper.json"); if (!File.Exists(json)) return null; var text = File.ReadAllText(json);
+        var name = Field(text, "image"); var want = (Field(text, "sha256") ?? "").ToLowerInvariant(); var url = Field(text, "download");
+        if (name == null || want.Length != 64 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null; var pic = Path.Combine(folder, name); var entry = "wallpaper\\" + name;
+        if (File.Exists(pic) && Hash(pic) == want) return entry;
+        foreach (var f in Directory.GetFiles(folder)) if (!f.Equals(pic, StringComparison.OrdinalIgnoreCase) && new FileInfo(f).Length < 100000000 && Hash(f) == want) { File.Copy(f, pic, true); fresh = true; return entry; }
+        if (url == null || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null; var part = pic + ".part";
+        try
+        {
+            System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+            using (var w = new System.Net.WebClient()) { w.Headers[System.Net.HttpRequestHeader.UserAgent] = "AIZEN-Setup"; w.DownloadFile(Direct(url), part); }
+            if (Hash(part) != want) { File.Delete(part); return null; }
+            if (File.Exists(pic)) File.Delete(pic); File.Move(part, pic); fresh = true; return entry;
+        }
+        catch (Exception) { try { File.Delete(part); } catch (IOException) { } return null; }
+    }
+    /// <summary>A Google Drive sharing link, made into the address that gives the file itself. Other addresses are used as they are.</summary>
+    public static string Direct(string url)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(url, @"drive\.google\.com/(?:file/d/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{10,})");
+        return m.Success ? "https://drive.usercontent.google.com/download?id=" + m.Groups[1].Value + "&export=download&confirm=t" : url;
+    }
+    static string Field(string json, string key) { var m = System.Text.RegularExpressions.Regex.Match(json, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\""); return m.Success ? m.Groups[1].Value : null; }
+    static string Hash(string file) { using (var h = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(file)) return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant(); }
     /// <summary>Puts the picture on the desktop, filling the screen, as the eyes expect.</summary>
     static void Paper(string dir)
     {
@@ -117,7 +158,12 @@ static class Setup
                 Directory.CreateDirectory(Path.GetDirectoryName(to)); e.ExtractToFile(to, true); done += e.Length; step((int)(done * 100 / need));
             }
         }
-        foreach (var old in before.Except(now, StringComparer.OrdinalIgnoreCase)) Delete(root, old); File.WriteAllLines(list, now.ToArray()); var exe = Path.Combine(dir, "app", "AizenSpatial.exe"); if (paper) Paper(dir);
+        // The picture arrives last, so a slow connection doesn't hold up the program. The first time it arrives it becomes the desktop picture, updates included.
+        bool fresh; var got = Fetch(dir, out fresh); if (got != null && !now.Contains(got, StringComparer.OrdinalIgnoreCase)) now.Add(got);
+        // The owner's earlier wallpaper, saved once, stays through updates; it is saved now if AIZEN's picture is about to replace it.
+        now.AddRange(before.Where(x => x.StartsWith("wallpaper\\before.", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir, x)) && !now.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList());
+        if (menu && (paper || fresh)) { var was = Before(dir); if (was != null && !now.Contains(was, StringComparer.OrdinalIgnoreCase)) now.Add(was); }
+        foreach (var old in before.Except(now, StringComparer.OrdinalIgnoreCase)) Delete(root, old); File.WriteAllLines(list, now.ToArray()); var exe = Path.Combine(dir, "app", "AizenSpatial.exe"); if (menu && (paper || fresh)) Paper(dir);   // /N touches nothing outside the folder, the desktop picture included
         if (!menu) return; Link(Menu, exe, ""); if (desktop) Link(Desk, exe, ""); if (startup) Link(Boot, exe, "--quiet-start --rest");
         using (var k = Registry.CurrentUser.CreateSubKey(Key))
         {

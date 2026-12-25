@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.0.1, December 2026
+
+- Voice through a laptop's speakers no longer gets stuck or stops. With no echo cancelling, Gemini heard AIZEN's own answer, took it for you interrupting, cut the answer off and then answered AIZEN's own words. Now Gemini hears silence while AIZEN talks through speakers; you interrupt with "stop", or by talking in a pause.
+- AIZEN no longer obeys its own voice: "that's all", "stop listening" or "background" said by AIZEN itself is ignored, as "stop" already was. "Stop listening" heard from its own voice had closed the microphone until Ctrl+Alt+V.
+- Result pictures are decoded and shrunk away from the drawing thread, so opening a result doesn't freeze the screen on a slow processor.
+- The installer downloads the eye wallpaper from Google Drive, checks its SHA-256 fingerprint, and sets it: AIZEN and EREN sit on its eyes from the first start. Only where the eyes are, the link and the fingerprint are built in (`assets/wallpaper.json`, kept out of git; `assets/wallpaper.example.json` is the template). Installing with `/N` leaves the desktop alone.
+- Settings, Looks, Eye wallpaper: Original, or redrawn in light on this PC as Neon lines, Hologram or Night glow (a second or two at 4K), with AIZEN and EREN still on the eyes; Off puts back the wallpaper you had before, which the installer keeps.
+- A new logo: a blue A with an eye in it, and a violet arc for EREN.
+
 ## 2.0.0, December 2026
 
 - Always listening for its name: from the moment Windows starts, the small eye waits for "Aizen" (or "Jarvis") on this PC. Nothing leaves the PC until the name is heard. It answers "Yes?" in about half a second, from a clip kept on the PC, while Gemini connects behind it.

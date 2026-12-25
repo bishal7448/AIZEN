@@ -34,9 +34,17 @@ public class OrderGateTests
         foreach (var (at, order, hearing) in steps) { if (order != null && g.Heard(order, at) is { } now) got.Add(now); if (g.Frame(hearing, at) is { } later) got.Add(later); }
         return got;
     }
+    // clean (echo cancelling or headphones), AIZEN speaking, a tour, the "Yes?" -> Gemini is sent silence
     [Theory]
-    [InlineData(false, false, true, false)] [InlineData(true, false, true, true)] [InlineData(false, true, true, true)] [InlineData(false, false, false, true)]
-    public void A_stop_heard_over_the_speakers_waits_for_Gemini(bool echo, bool headphones, bool live, bool acts) => Assert.Equal(acts, Conversation.Trusted(echo, headphones, live));
+    [InlineData(false, true, false, false, true)] [InlineData(false, false, true, false, true)] [InlineData(false, false, false, true, true)]
+    [InlineData(false, false, false, false, false)] [InlineData(true, true, true, true, false)]
+    public void Through_speakers_Gemini_does_not_hear_AIZEN_talk(bool clean, bool speaking, bool touring, bool name, bool silent) => Assert.Equal(silent, Conversation.Silenced(clean, speaking, touring, name));
+    [Theory]
+    [InlineData("sleep", "And that's all for rainbows.", true)] [InlineData("sleep", "Most people sleep about eight hours.", true)]
+    [InlineData("deaf", "I'm listening.", true)] [InlineData("background", "The background radiation is faint.", true)]
+    [InlineData("stop", "The next stop is Delhi.", true)] [InlineData("sleep", "Rainbows form when light bends in raindrops.", false)]
+    [InlineData("deaf", "Here is your plan for today.", false)] [InlineData("background", "It opened Notepad.", false)]
+    public void An_order_like_AIZENs_own_words_is_its_own_voice(string order, string said, bool own) => Assert.Equal(own, Conversation.Sounds(order, said));
     [Theory]
     [InlineData(false, true, false)] [InlineData(true, true, true)] [InlineData(false, false, true)] [InlineData(true, false, true)]
     public void A_tour_over_the_speakers_is_told_to_the_end(bool clean, bool touring, bool breaks) => Assert.Equal(breaks, Conversation.Breaks(clean, touring));

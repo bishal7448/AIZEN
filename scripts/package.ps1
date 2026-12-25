@@ -15,6 +15,8 @@ Copy-Item (Join-Path $small 'silero_vad.onnx'), (Join-Path $small 'gtcrn_simple.
 $speech = Get-Content (Join-Path $root 'src\Aizen.Service\Voice\Speech.cs') -Raw; foreach ($f in ([regex]::Matches($speech, 'Where\.Kws\("([^"]+)"\)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)) { Copy-Item (Join-Path $small "$kws\$f") (Join-Path $stage "models\audio\$kws") }
 foreach ($f in 'INTEGRATIONS.md', 'SECURITY.md', 'THIRD_PARTY_LICENSES.md') { Copy-Item (Join-Path $root "docs\$f") (Join-Path $stage 'docs') }; Copy-Item (Join-Path $root 'LICENSE'), (Join-Path $root 'NOTICE.md') $stage; Copy-Item -Recurse (Join-Path $root 'extension'), (Join-Path $root 'cloud') $stage
 
+# A public build carries only where the eyes are, the link to the picture and its fingerprint (assets\wallpaper.json, kept out of git); the installer downloads the picture.
+$where = Join-Path $root 'assets\wallpaper.json'; if (-not $Personal -and (Test-Path $where)) { New-Item -ItemType Directory -Force (Join-Path $stage 'wallpaper') | Out-Null; Copy-Item $where (Join-Path $stage 'wallpaper\wallpaper.json') }
 if ($Personal) { $paper = Join-Path $root 'private\wallpaper'; if (-not (Test-Path (Join-Path $paper 'wallpaper.json'))) { throw 'private\wallpaper\wallpaper.json is missing.' }; Copy-Item -Recurse $paper (Join-Path $stage 'wallpaper') }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'; $src = Join-Path $root 'src\Aizen.Setup\Setup.cs'; $icon = Join-Path $root 'assets\aizen.ico'; $manifest = Join-Path $root 'src\Aizen.Setup\app.manifest'
 $refs = '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Core.dll'

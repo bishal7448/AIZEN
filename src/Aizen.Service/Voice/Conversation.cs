@@ -75,8 +75,14 @@ public sealed class Conversation : IVoice, IDisposable
             catch (Exception e) { Log.Error("ears", e); }
     }
 
-    /// <summary>While the "Yes?" plays, with no echo cancelling, the microphone hears it too; Gemini is sent silence instead, so it doesn't answer its own voice.</summary>
-    float[] Mine(float[] f) => (DateTime.UtcNow < _ackUntil || _tour != null) && !Clean ? new float[f.Length] : f;
+    /// <summary>While AIZEN's own voice plays through speakers with no echo cancelling, the microphone hears it too; Gemini is sent silence instead.</summary>
+    float[] Mine(float[] f) => Silenced(Clean, State == Talk.Speaking || _out.Playing, _tour != null, DateTime.UtcNow < _ackUntil) ? new float[f.Length] : f;
+    /// <summary>
+    /// Whether Gemini is sent silence in place of the microphone. On a laptop's speakers, with no echo cancelling, Gemini heard AIZEN's answer,
+    /// took it for the owner interrupting, cut the answer off and then answered AIZEN's own words, which looked like AIZEN getting stuck and stopping.
+    /// So through speakers Gemini hears nothing while AIZEN talks; the owner interrupts with "stop", or by talking in a pause, both heard on this PC.
+    /// </summary>
+    public static bool Silenced(bool clean, bool speaking, bool touring, bool answeringName) => !clean && (speaking || touring || answeringName);
     /// <summary>Whether the microphone can't hear AIZEN's own voice: echo cancelling, or headphones.</summary>
     bool Clean => _mic.Echo || k.Settings.Flag("voice.headphones");
     /// <summary>
@@ -123,23 +129,29 @@ public sealed class Conversation : IVoice, IDisposable
         {
             case "stop" when State == Talk.Speaking || _out.Playing:
                 // Without echo cancelling the microphone hears AIZEN too, so a "stop" counts unless AIZEN's own words just now could have sounded like it.
-                if (!Trusted(_mic.Echo, k.Settings.Flag("voice.headphones"), _live?.Open == true)) { Log.Info("the spotter heard \"stop\" over my own voice; Gemini's transcript decides"); return; }
-                if (!_mic.Echo && !k.Settings.Flag("voice.headphones") && Mine("stop")) { Log.Info("heard \"stop\", but I had just said something like it myself, so I carried on"); return; }
+                // Gemini is sent silence meanwhile (see Silenced), so this PC alone decides.
+                if (Echo("stop")) { Log.Info("heard \"stop\", but I had just said something like it myself, so I carried on"); return; }
                 Log.Info("heard \"stop\": quiet, and waiting for the name again"); _stopAt = now; Hush(); k.Pipe.Broadcast("sound", new { name = "dismiss" }); Rest(); break;
+            case "deaf" or "sleep" or "background" when open && Echo(what): Log.Info($"heard \"{what}\", but I had just said something like it myself, so I carried on"); break;
             case "deaf" when open: Hush(); Deaf(); break;
             case "sleep" when open: Log.Info("heard \"go to sleep\""); Hush(); k.Pipe.Broadcast("sound", new { name = "dismiss" }); Rest(); break;
             case "background" when open: Log.Info("heard \"stay in background\""); Background(); break;
         }
     }
-    /// <summary>
-    /// Whether a "stop" from the spotter on this PC may act alone while AIZEN talks. Through speakers, with no echo cancelling, the spotter
-    /// hears AIZEN's own voice and has cut answers off mid-sentence; when Gemini is connected its transcript of the owner's words decides instead.
-    /// </summary>
-    public static bool Trusted(bool echoCancelled, bool headphones, bool liveOpen) => echoCancelled || headphones || !liveOpen;
     /// <summary>What AIZEN has been saying aloud in the last few seconds, to tell its own voice from the owner's when the microphone hears both.</summary>
     string _saying = ""; DateTime _sayingAt;
     void Saying(string text) { _saying = text.Length > 160 ? text[^160..] : text; _sayingAt = DateTime.UtcNow; }
-    bool Mine(string order) => order == "stop" && DateTime.UtcNow - _sayingAt < TimeSpan.FromSeconds(8) && Regex.IsMatch(_saying[Math.Max(0, _saying.Length - 90)..], @"st[aeiou]?p|\bsto|\btop|shop", RegexOptions.IgnoreCase);
+    /// <summary>Whether an order the spotter heard may be AIZEN's own voice: no echo cancelling, AIZEN talking now or a moment ago, and words of its own like it.</summary>
+    bool Echo(string order) => !Clean && (_out.Playing || DateTime.UtcNow - _sayingAt < TimeSpan.FromSeconds(8)) && Sounds(order, _saying[Math.Max(0, _saying.Length - 90)..]);
+    /// <summary>Whether AIZEN's last few words could have reached the spotter as this order.</summary>
+    public static bool Sounds(string order, string said) => Regex.IsMatch(said, order switch
+    {
+        "stop" => @"st[aeiou]?p|\bsto|\btop|shop",
+        "sleep" => @"sle+p|\bslip|that'?s all|that is all|\bthat'?s it\b",
+        "deaf" => @"listen",
+        "background" => @"back\s*ground|\bbackground",
+        _ => @"(?!x)x",
+    }, RegexOptions.IgnoreCase);
     /// <summary>
     /// What the owner has said since Gemini last stopped or finished, from its own transcript. "Stop", "go to sleep" and the rest are acted on
     /// as soon as they are all that was said, even when the spotter on this PC couldn't hear them over AIZEN's own voice, and before Gemini answers.
@@ -170,7 +182,7 @@ public sealed class Conversation : IVoice, IDisposable
         if (!Breaks(Clean, _tour != null)) return;
         // Without echo cancellation my own voice could trip this, so it takes a clearly louder one.
         if (!_mic.Echo && !k.Settings.Flag("voice.headphones") && _out.Level > .02f) return;
-        var w = Stopwatch.StartNew(); Hush(); Took("interrupt", w.Elapsed.TotalMilliseconds); Set(Talk.Listening); _until = DateTime.UtcNow + Window;
+        var w = Stopwatch.StartNew(); Hush(); if (!Clean) { _drop = true; _stopAt = DateTime.UtcNow; } Took("interrupt", w.Elapsed.TotalMilliseconds); Set(Talk.Listening); _until = DateTime.UtcNow + Window;
     }
     /// <summary>Starts recognising at the first short gap. If the sentence goes on, the guess is thrown away; if not, the wait was free.</summary>
     void Guess(float[] s) { if (_live?.Open == true || State != Talk.Listening || !Whisper.Installed) return; var c = new CancellationTokenSource(); _early = (c, _asr.Read(s, c.Token)); _ = _early.Value.Text.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }

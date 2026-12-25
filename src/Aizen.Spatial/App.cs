@@ -44,7 +44,7 @@ public sealed partial class App : IDisposable
         {
             try
             {
-                _e = new(_w, _h); _t = new(_e, Path.Combine(Assets.Root, "fonts")); _s = new() { Muted = args.Contains("--mute") }; _eye = new(_e) { Still = _still }; _eye.Reached += Reached; _pit = new(_e, _t);
+                _e = new(_w, _h); _t = new(_e, Path.Combine(Assets.Root, "fonts")) { Ready = () => Draw(() => { }) }; _s = new() { Muted = args.Contains("--mute") }; _eye = new(_e) { Still = _still }; _eye.Reached += Reached; _pit = new(_e, _t);
                 Home(true); Load(); ready.Set(); Loop();
             }
             catch (Exception e) { Log.Error("render thread", e); ready.Set(); Native.PostMessage(_hub.Handle, Native.WM_APP + 1, 0, 0); }

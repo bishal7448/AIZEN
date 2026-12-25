@@ -19,3 +19,6 @@ node_modules/
 
 # the sign-in IDs AIZEN ships; built into releases, kept out of the repository (assets/signin.example.json is the template)
 assets/signin.json
+
+# where the eye wallpaper is downloaded from, and its fingerprint; built into public installers, the picture itself never in git (assets/wallpaper.example.json is the template)
+assets/wallpaper.json

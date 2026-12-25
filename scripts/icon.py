@@ -1,14 +1,33 @@
-# Draws AIZEN's own icon: nine curved leaves around a light, the original Aperture. Needs Pillow. Writes assets/aizen.ico.
-import math, os
+# Draws AIZEN's logo: a bold blue A on a deep-navy tile, with an eye where its crossbar would be and a violet arc above the eye for EREN.
+# Needs Pillow and NumPy. Writes assets/aizen.ico (256 to 16 pixels) and docs/images/logo.png (512 pixels).
+import os
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+
 N = 1024; C = N / 2
-im = Image.new('RGBA', (N, N), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-d.ellipse((24, 24, N - 24, N - 24), fill=(8, 14, 24, 255)); d.ellipse((40, 40, N - 40, N - 40), outline=(70, 170, 245, 255), width=26)
-leaves = Image.new('RGBA', (N, N), (0, 0, 0, 0)); l = ImageDraw.Draw(leaves)
-for k in range(9):
-    a = k * 2 * math.pi / 9; edge = []; back = []
-    for i in range(41):
-        t = i / 40; r = 170 + 240 * t; edge.append((C + r * math.cos(a + 1.05 * t), C + r * math.sin(a + 1.05 * t))); back.append((C + r * math.cos(a + .50 + .78 * t), C + r * math.sin(a + .50 + .78 * t)))
-    s = k / 9; l.polygon(edge + back[::-1], fill=(int(34 + 26 * s), int(104 + 60 * s), int(176 + 60 * s), 255)); l.line(edge, fill=(170, 228, 255, 255), width=9)
-im.alpha_composite(leaves); glow = Image.new('RGBA', (N, N), (0, 0, 0, 0)); g = ImageDraw.Draw(glow); g.ellipse((C - 130, C - 130, C + 130, C + 130), fill=(120, 215, 255, 255)); im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(46))); ImageDraw.Draw(im).ellipse((C - 92, C - 92, C + 92, C + 92), fill=(232, 248, 255, 255))
-out = os.path.join(os.path.dirname(__file__), '..', 'assets', 'aizen.ico'); sizes = [256, 128, 64, 48, 32, 24, 16]; im.resize((256, 256), Image.LANCZOS).save(out, sizes=[(s, s) for s in sizes]); print('wrote', os.path.abspath(out))
+BLUE, BLUE_HI, VIOLET_HI = (87, 173, 237), (150, 215, 255), (205, 175, 255)
+
+def logo():
+    im = Image.new('RGBA', (N, N), (0, 0, 0, 0))
+    # the tile: navy, a little lighter at the top left, with a thin light rim
+    m = Image.new('L', (N, N), 0); ImageDraw.Draw(m).rounded_rectangle((32, 32, N - 32, N - 32), 220, fill=255)
+    y, x = np.mgrid[0:N, 0:N]; t = np.clip((x + y) / (2 * N), 0, 1)[..., None]
+    g = np.array((10, 26, 48)) * (1 - t) + np.array((6, 10, 24)) * t
+    im.paste(Image.fromarray(np.dstack([g, np.full((N, N, 1), 255)]).astype(np.uint8), 'RGBA'), (0, 0), m)
+    ImageDraw.Draw(im).rounded_rectangle((34, 34, N - 34, N - 34), 218, outline=(120, 190, 255, 90), width=6)
+    # the A and its eye, drawn once softly blurred for the glow and once sharp
+    mark = Image.new('RGBA', (N, N), (0, 0, 0, 0)); d = ImageDraw.Draw(mark)
+    top, base, w = (C, 190), 830, 300
+    d.line((top[0], top[1], C - w, base), fill=BLUE + (255,), width=96, joint='curve'); d.line((top[0], top[1], C + w, base), fill=BLUE + (255,), width=96, joint='curve')
+    d.ellipse((C - 118, 520, C + 118, 756), fill=(10, 30, 56, 255), outline=BLUE_HI + (255,), width=26)
+    d.ellipse((C - 50, 588, C + 50, 688), fill=(0, 0, 0, 255)); d.ellipse((C - 82, 560, C - 44, 598), fill=(255, 255, 255, 230))
+    d.arc((C - 170, 468, C + 170, 808), 200, 340, fill=VIOLET_HI + (255,), width=22)
+    im.alpha_composite(mark.filter(ImageFilter.GaussianBlur(26))); im.alpha_composite(mark)
+    return im
+
+if __name__ == '__main__':
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); im = logo()
+    sizes = [256, 128, 64, 48, 40, 32, 24, 20, 16]
+    im.resize((256, 256), Image.LANCZOS).save(os.path.join(root, 'assets', 'aizen.ico'), sizes=[(s, s) for s in sizes])
+    im.resize((512, 512), Image.LANCZOS).save(os.path.join(root, 'docs', 'images', 'logo.png'))
+    print('wrote assets/aizen.ico and docs/images/logo.png')

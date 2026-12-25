@@ -15,7 +15,7 @@ namespace Aizen.Control;
 
 static class Program
 {
-    [STAThread] static void Main(string[] a) { using var one = new Mutex(true, @"Local\AizenSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "AI")); }
+    [STAThread] static void Main(string[] a) { if (a is ["--glow", var from, var to, var look, ..]) { Wallpaper.Convert(from, to, look, a.Length > 4 ? a[4] : null); return; } /* for tests and screenshots: AizenSettings --glow picture.jpg out.jpg neon [wallpaper.json] */ using var one = new Mutex(true, @"Local\AizenSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "AI")); }
 }
 
 /// <summary>Everything the owner can inspect or change. It runs only while open and holds nothing itself.</summary>

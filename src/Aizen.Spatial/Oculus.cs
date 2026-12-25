@@ -178,7 +178,7 @@ public sealed record Paper(ID3D11ShaderResourceView View, Vector3 A, Vector3 B, 
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint n, System.Text.StringBuilder s, uint f);
     /// <summary>The desktop's own picture, as Windows reports it.</summary>
-    public static string Desktop() { var s = new System.Text.StringBuilder(520); return SystemParametersInfoW(0x73, 520, s, 0) ? s.ToString() : ""; }
+    public static string Desktop() { if (Environment.GetEnvironmentVariable("AIZEN_BACKDROP") is { Length: > 0 } b) return b; var s = new System.Text.StringBuilder(520); return SystemParametersInfoW(0x73, 520, s, 0) ? s.ToString() : ""; }   // AIZEN_BACKDROP: a picture to stand in for the desktop's, for screenshots
 
     /// <summary>Whether the desktop shows this picture: the same file, or a copy of it set from somewhere else, such as the Photos app's "Set as background".</summary>
     public static bool Same(string desktop, string pic)

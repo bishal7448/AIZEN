@@ -80,17 +80,48 @@ public sealed class Words : IDisposable
         _e.Mips(v); return (t, v);
     }
 
-    /// <summary>A picture cropped to fill the given shape. Faces sit high in portraits, so the crop favours the top.</summary>
+    /// <summary>A picture cropped to fill the given shape. Faces sit high in portraits, so the crop favours the top.
+    /// The file is decoded and shrunk on a worker thread: on a slow processor a large photo took long enough to freeze the screen
+    /// when a result opened. Until it is ready this returns null and the card shows no picture; <see cref="Ready"/> asks for a redraw.</summary>
     public ID3D11ShaderResourceView? Picture(string file, int w, int h, float focus = .16f)
     {
-        var key = $"{file}|{w}|{h}"; if (_pics.TryGetValue(key, out var p)) return p.Item1;
-        try
+        var key = $"{file}|{w}|{h}"; Arrived(); if (_pics.TryGetValue(key, out var p)) return p.Item1;
+        if (!_loading.TryAdd(key, 0)) return null;
+        _ = Task.Run(() =>
         {
-            using var wic = new Vortice.WIC.IWICImagingFactory(); using var dec = wic.CreateDecoderFromFileName(file); using var frame = dec.GetFrame(0); using var conv = wic.CreateFormatConverter(); conv.Initialize(frame, Vortice.WIC.PixelFormat.Format32bppPBGRA, Vortice.WIC.BitmapDitherType.None, null, 0, Vortice.WIC.BitmapPaletteType.Custom);
-            var (_, v) = Canvas(w * 2, h * 2, dc => { using var bmp = dc.CreateBitmapFromWicBitmap(conv); var s = Math.Max(w * 2 / bmp.Size.Width, h * 2 / bmp.Size.Height); float dw = bmp.Size.Width * s, dh = bmp.Size.Height * s; dc.DrawBitmap(bmp, new Rect((w * 2 - dw) / 2, (h * 2 - dh) * focus, dw, dh), 1, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, null, null); });
-            _pics[key] = (v, 0); return v;
+            try
+            {
+                using var wic = new Vortice.WIC.IWICImagingFactory(); using var dec = wic.CreateDecoderFromFileName(file); using var frame = dec.GetFrame(0); var sz = frame.Size;
+                // No more pixels than the card shows, at twice its size for sharpness: a 4000-pixel photo is made small before it reaches the graphics card.
+                var k = Math.Min(1, Math.Max(w * 2.0 / Math.Max(1, sz.Width), h * 2.0 / Math.Max(1, sz.Height))); int sw = Math.Max(1, (int)Math.Ceiling(sz.Width * k)), sh = Math.Max(1, (int)Math.Ceiling(sz.Height * k));
+                using var scale = wic.CreateBitmapScaler(); scale.Initialize(frame, (uint)sw, (uint)sh, Vortice.WIC.BitmapInterpolationMode.Fant);
+                using var conv = wic.CreateFormatConverter(); conv.Initialize(scale, Vortice.WIC.PixelFormat.Format32bppPBGRA, Vortice.WIC.BitmapDitherType.None, null, 0, Vortice.WIC.BitmapPaletteType.Custom);
+                _arrived.Enqueue((key, wic.CreateBitmapFromSource(conv, Vortice.WIC.BitmapCreateCacheOption.CacheOnLoad), w, h, focus));
+            }
+            catch (Exception e) { Log.Error("picture", e); _arrived.Enqueue((key, null, w, h, focus)); }
+            Ready?.Invoke();
+        });
+        return null;
+    }
+    /// <summary>Called from a worker thread when a picture has been decoded; the overlay then draws again.</summary>
+    public Action? Ready;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _loading = new();
+    readonly System.Collections.Concurrent.ConcurrentQueue<(string Key, Vortice.WIC.IWICBitmap? Bmp, int W, int H, float Focus)> _arrived = new();
+    /// <summary>Turns decoded pictures into textures, on the render thread. Cheap: they are already their final size.</summary>
+    void Arrived()
+    {
+        while (_arrived.TryDequeue(out var a))
+        {
+            if (a.Bmp is not { } src) { _pics[a.Key] = (null!, 0); continue; }
+            try
+            {
+                int w = a.W, h = a.H; float focus = a.Focus;
+                var (_, v) = Canvas(w * 2, h * 2, dc => { using var bmp = dc.CreateBitmapFromWicBitmap(src); var s = Math.Max(w * 2 / bmp.Size.Width, h * 2 / bmp.Size.Height); float dw = bmp.Size.Width * s, dh = bmp.Size.Height * s; dc.DrawBitmap(bmp, new Rect((w * 2 - dw) / 2, (h * 2 - dh) * focus, dw, dh), 1, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, null, null); });
+                _pics[a.Key] = (v, 0);
+            }
+            catch (Exception e) { Log.Error("picture", e); _pics[a.Key] = (null!, 0); }
+            finally { src.Dispose(); }
         }
-        catch (Exception e) { Log.Error("picture", e); return null; }
     }
     /// <summary>A picture laid out as the desktop shows it on a w by h screen: drawn at (x, y) with the size dw by dh, black elsewhere.</summary>
     public ID3D11ShaderResourceView? Desktop(string file, int w, int h, float x, float y, float dw, float dh)
@@ -123,5 +154,5 @@ public sealed class Words : IDisposable
         }
         catch (Exception e) { Log.Error("frost", e); return null; }
     }
-    public void Dispose() { foreach (var b in _cache.Values) { b.View.Dispose(); b.Texture.Dispose(); } foreach (var p in _pics.Values) p.Item1.Dispose(); _fonts.Dispose(); _dc.Dispose(); _dev.Dispose(); _f.Dispose(); _dw.Dispose(); }
+    public void Dispose() { foreach (var b in _cache.Values) { b.View.Dispose(); b.Texture.Dispose(); } foreach (var p in _pics.Values) p.Item1?.Dispose(); _fonts.Dispose(); _dc.Dispose(); _dev.Dispose(); _f.Dispose(); _dw.Dispose(); }
 }
