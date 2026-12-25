@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- After installing or updating, Windows is told AIZEN's icon changed and refreshes its icon store, so shortcuts show the new logo instead of the old one Windows had kept.
+
 ## 2.0.1, December 2026
 
 - Voice through a laptop's speakers no longer gets stuck or stops. With no echo cancelling, Gemini heard AIZEN's own answer, took it for you interrupting, cut the answer off and then answered AIZEN's own words. Now Gemini hears silence while AIZEN talks through speakers; you interrupt with "stop", or by talking in a pause.

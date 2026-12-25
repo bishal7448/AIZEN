@@ -164,7 +164,7 @@ static class Setup
         now.AddRange(before.Where(x => x.StartsWith("wallpaper\\before.", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir, x)) && !now.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList());
         if (menu && (paper || fresh)) { var was = Before(dir); if (was != null && !now.Contains(was, StringComparer.OrdinalIgnoreCase)) now.Add(was); }
         foreach (var old in before.Except(now, StringComparer.OrdinalIgnoreCase)) Delete(root, old); File.WriteAllLines(list, now.ToArray()); var exe = Path.Combine(dir, "app", "AizenSpatial.exe"); if (menu && (paper || fresh)) Paper(dir);   // /N touches nothing outside the folder, the desktop picture included
-        if (!menu) return; Link(Menu, exe, ""); if (desktop) Link(Desk, exe, ""); if (startup) Link(Boot, exe, "--quiet-start --rest");
+        if (!menu) return; Link(Menu, exe, ""); if (desktop) Link(Desk, exe, ""); if (startup) Link(Boot, exe, "--quiet-start --rest"); Fresh(exe);
         using (var k = Registry.CurrentUser.CreateSubKey(Key))
         {
             var un = Path.Combine(dir, "Uninstall.exe"); k.SetValue("DisplayName", "AIZEN"); k.SetValue("DisplayVersion", Version); k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", dir); k.SetValue("UninstallString", "\"" + un + "\""); k.SetValue("QuietUninstallString", "\"" + un + "\" /S"); k.SetValue("EstimatedSize", (int)(need / 1024), RegistryValueKind.DWord); k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
@@ -174,7 +174,20 @@ static class Setup
     static void Link(string at, string exe, string args)
     {
         var t = Type.GetTypeFromProgID("WScript.Shell"); var shell = Activator.CreateInstance(t); var l = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { at }); Action<string, string> set = (n, v) => l.GetType().InvokeMember(n, BindingFlags.SetProperty, null, l, new object[] { v });
-        set("TargetPath", exe); set("Arguments", args); set("WorkingDirectory", Path.GetDirectoryName(exe)); set("Description", "AIZEN"); l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+        set("TargetPath", exe); set("Arguments", args); set("WorkingDirectory", Path.GetDirectoryName(exe)); set("Description", "AIZEN"); set("IconLocation", exe + ",0"); l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHChangeNotify(int e, int f, string a, IntPtr b);
+    [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b);
+    /// <summary>
+    /// Windows keeps its own copy of every program's icon and doesn't notice when an update brings a new one, so the shortcuts went on
+    /// showing the old logo. It is told the program and its shortcuts changed, and its icon store is refreshed.
+    /// </summary>
+    static void Fresh(string exe)
+    {
+        foreach (var f in new[] { exe, Menu, Desk }) if (File.Exists(f)) SHChangeNotify(0x2000, 0x0005, f, IntPtr.Zero);   // this item changed
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // icons changed
+        try { var ie = Path.Combine(Environment.SystemDirectory, "ie4uinit.exe"); if (File.Exists(ie)) using (var p = Process.Start(new ProcessStartInfo(ie, "-show") { UseShellExecute = false, CreateNoWindow = true })) p.WaitForExit(10000); }
+        catch (System.ComponentModel.Win32Exception) { }
     }
     /// <summary>A shortcut is ours only if it leads into this folder.</summary>
     static void Unlink(string at, string dir)
