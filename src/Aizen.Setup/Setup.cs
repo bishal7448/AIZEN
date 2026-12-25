@@ -174,7 +174,7 @@ static class Setup
     static void Link(string at, string exe, string args)
     {
         var t = Type.GetTypeFromProgID("WScript.Shell"); var shell = Activator.CreateInstance(t); var l = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { at }); Action<string, string> set = (n, v) => l.GetType().InvokeMember(n, BindingFlags.SetProperty, null, l, new object[] { v });
-        set("TargetPath", exe); set("Arguments", args); set("WorkingDirectory", Path.GetDirectoryName(exe)); set("Description", "AIZEN"); set("IconLocation", exe + ",0"); l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+        set("TargetPath", exe); set("Arguments", args); set("WorkingDirectory", Path.GetDirectoryName(exe)); set("Description", "AIZEN"); var ico = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe)), "assets", "aizen.ico"); set("IconLocation", (File.Exists(ico) ? ico : exe) + ",0");   // the logo file itself: Windows had kept the old logo for the program l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
     }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern void SHChangeNotify(int e, int f, string a, IntPtr b);
     [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b);
