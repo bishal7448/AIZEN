@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 2.0.2, December 2026
 
 - Shortcuts show the new logo: they now take it from AIZEN's own logo file (`assets\aizen.ico`), and after installing or updating Windows is told the icons changed. Windows had kept the old logo for the program itself.
 
