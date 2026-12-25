@@ -191,7 +191,7 @@ Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The eye wallpaper is fan art, not made by this project, and isn't covered by that licence. Other people's work inside AIZEN keeps its own licence: see [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) and [NOTICE.md](NOTICE.md).
+The code is under the [MIT licence](LICENSE). The eye wallpaper is fan art, not made by this project, and isn't covered by that licence. Other people's work inside AIZEN keeps its own licence: the full texts are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), with a summary in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) and [NOTICE.md](NOTICE.md).
 
 ## Credits
 

@@ -1,18 +1,19 @@
 # Third-party software, models and media
 
-Licences were read from the packages, the model pages or the repositories on 18 December 2026.
+Licences were read from the packages, the model pages or the repositories on 18 December 2026. The full licence texts and notices of everything shipped are in [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), which every installer carries; `scripts/notices.py` rebuilds it.
 
 ## Shipped with the app
 
 | Component | Version | Licence | Used for |
 |---|---|---|---|
-| .NET runtime and libraries | 10 | MIT | everything |
+| .NET runtime and libraries, WPF, MsQuic, C#/WinRT | 10.0.16 | MIT | everything |
+| Windows SDK projection for .NET (Microsoft.Windows.SDK.NET) | 10.0.22621.57 | Microsoft Windows SDK licence | Windows features |
 | Microsoft.Data.Sqlite, System.Security.Cryptography.ProtectedData | 10.0.16 | MIT | storage, encryption |
 | SQLitePCLRaw (contains SQLite) | 2.1.14 | Apache-2.0 (SQLite: public domain) | storage |
 | Vortice.Windows, Vortice.Mathematics | 3.9.0, 2.1.0 | MIT | drawing and sound output |
 | SharpGen.Runtime | 2.4.2-beta | MIT | dependency of Vortice |
 | Interop.UIAutomationClient | 10.19041.0 | MIT (c) 2019 Roman | reading and using windows |
-| QRCoder | 1.9.0 | MIT | phone pairing code |
+| QRCoder | 1.10.0 | MIT | phone pairing code |
 | sherpa-onnx (contains ONNX Runtime) | 2.0.4 | Apache-2.0 (ONNX Runtime: MIT) | offline voice, wake word, voice detection |
 | Anek typeface | variable | SIL OFL 1.1, `assets/fonts/Anek-OFL.txt` | all text |
 | Silero VAD | 5 | MIT | noticing speech |

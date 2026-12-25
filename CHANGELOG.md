@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `THIRD-PARTY-NOTICES.txt`, shipped with every install: the full licence and notices of each open-source library, model and typeface inside AIZEN. `scripts/notices.py` rebuilds it.
+
 ## 2.0.2, December 2026
 
 - Shortcuts show the new logo: they now take it from AIZEN's own logo file (`assets\aizen.ico`), and after installing or updating Windows is told the icons changed. Windows had kept the old logo for the program itself.
