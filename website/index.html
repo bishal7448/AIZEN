@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIZEN · Your own AI, on your own PC</title>
+<meta name="description" content="AIZEN is a free, open-source, voice-first AI assistant for Windows 10 and 11. It plans, explains and acts on your computer, with online or fully offline AI and no account.">
+<meta name="theme-color" content="#F6F8FC">
+<meta property="og:type" content="website">
+<meta property="og:title" content="AIZEN · Your own AI, on your own PC">
+<meta property="og:description" content="A free, open-source, voice-first AI assistant for Windows. Say “Aizen” and it plans, explains and acts on your computer.">
+<meta property="og:image" content="https://bishal7448.github.io/AIZEN/og.jpg">
+<meta property="og:url" content="https://bishal7448.github.io/AIZEN/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/oxanium.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="nav" id="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top" aria-label="AIZEN, back to top"><img src="img/logo-64.png" alt="" width="32" height="32"><span>AIZEN</span></a>
+    <nav aria-label="Sections">
+      <ul class="links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#stack">Tech</a></li>
+        <li><a href="#safety">Safety</a></li>
+        <li><a href="https://github.com/bishal7448/AIZEN">GitHub</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn-sm" href="#download">Download</a>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- HERO -->
+<section class="hero" id="top">
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <p class="k">Open source · Windows 10 &amp; 11</p>
+      <h1><span class="h1-brand">AIZEN</span> <span class="h1-line">Your own AI, <em>on your own PC.</em></span></h1>
+      <p class="lead">A voice-first desktop assistant that plans, explains and acts on your computer. Say “Aizen”, ask, and it does the work. Free, and MIT licensed.</p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/bishal7448/AIZEN/releases/latest">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/bishal7448/AIZEN">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          View the code
+        </a>
+      </div>
+      <ul class="chips" aria-label="At a glance">
+        <li class="chip">v2.0.3</li><li class="chip">C# · .NET 10</li><li class="chip">Online or offline AI</li><li class="chip hi">No account</li>
+      </ul>
+    </div>
+    <figure class="hero-shot">
+      <div class="shot"><img src="img/cockpit.webp" width="1440" height="810" alt="The AIZEN cockpit on a Windows desktop: panels for weather, system, music and tasks around an anime eye wallpaper, with AIZEN drawn on the eye." fetchpriority="high"></div>
+      <figcaption class="voice" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span>“Aizen, plan my day.”</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- WHY -->
+<section class="sec" id="why" aria-labelledby="why-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Why it exists</p>
+      <h2 id="why-h">Most assistants live in a tab. <em>AIZEN lives on your desktop.</em></h2>
+    </header>
+    <div class="grid g3" data-reveal-group>
+      <article class="card"><span class="num">1</span><h3>Always there</h3><p>Say “Aizen” at any time. The wake word is heard on the PC, and nothing leaves it until then.</p></article>
+      <article class="card"><span class="num">2</span><h3>Does real work</h3><p>Opens apps and files, reads your plan, presses buttons in other windows. Not only chat.</p></article>
+      <article class="card hi"><span class="num on">3</span><h3>Private by default</h3><p>Memory, tasks and keys stay on your PC. You choose the AI, including one on your own GPU.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="sec alt" id="features" aria-labelledby="feat-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Capabilities · real screen recordings</p>
+      <h2 id="feat-h">Say its name, <em>it answers</em></h2>
+    </header>
+    <div class="grid g4" data-reveal-group>
+      <figure class="tile"><div class="shot"><img src="img/plan.webp" width="820" height="461" loading="lazy" alt="AIZEN reading out the day's plan over the desktop."></div><figcaption><b>Plans your day</b>Deadlines, calendar, reminders</figcaption></figure>
+      <figure class="tile"><div class="shot"><img src="img/research.webp" width="820" height="461" loading="lazy" alt="AIZEN explaining black holes with pictures and sources."></div><figcaption><b>Explains anything</b>Pictures, sources, a spoken tour</figcaption></figure>
+      <figure class="tile"><div class="shot"><img src="img/notepad.webp" width="820" height="461" loading="lazy" alt="Notepad opened by AIZEN on the desktop."></div><figcaption><b>Opens apps and files</b>Finds, opens, presses buttons</figcaption></figure>
+      <figure class="tile"><div class="shot"><img src="img/music.webp" width="820" height="461" loading="lazy" alt="Spotify playing music started by AIZEN."></div><figcaption><b>Controls media</b>Play, pause, next</figcaption></figure>
+    </div>
+    <ul class="chips center" aria-label="More it can do">
+      <li class="chip">Talk or type</li><li class="chip">English · Hindi · Hinglish</li><li class="chip">Remembers what you tell it</li><li class="chip">Google and GitHub sign-in</li><li class="chip">Control it from your phone</li><li class="chip hi">Asks before anything risky</li>
+    </ul>
+  </div>
+</section>
+
+<!-- LOOK -->
+<section class="sec" id="look" aria-labelledby="look-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Interface</p>
+      <h2 id="look-h">It lives on your <em>wallpaper</em></h2>
+      <p class="sub">AIZEN is drawn exactly on the picture's eye. When a question needs long thinking, EREN takes over in violet.</p>
+    </header>
+    <div class="grid g2" data-reveal-group>
+      <figure class="tile"><div class="shot"><img src="img/aizen-eye.webp" width="1100" height="619" loading="lazy" alt="AIZEN as a blue light on the wallpaper's left eye."></div><figcaption><b>AIZEN, in blue</b>Drawn exactly on the picture's eye</figcaption></figure>
+      <figure class="tile eren"><div class="shot"><img src="img/eren-eye.webp" width="1100" height="619" loading="lazy" alt="EREN as a violet light on the wallpaper's right eye, thinking."></div><figcaption><b>EREN, in violet</b>Takes over for long reasoning</figcaption></figure>
+    </div>
+    <h3 class="mini-h" data-reveal>One look, <em>three styles</em></h3>
+    <div class="grid g3" data-reveal-group>
+      <figure class="tile"><div class="shot"><img src="img/reel.webp" width="820" height="461" loading="lazy" alt="The Cinema Reel style of the cockpit."></div><figcaption><b>Cinema Reel</b></figcaption></figure>
+      <figure class="tile"><div class="shot"><img src="img/wall.webp" width="820" height="461" loading="lazy" alt="The Dot-Matrix Wall style of the cockpit."></div><figcaption><b>Dot-Matrix Wall</b></figcaption></figure>
+      <figure class="tile"><div class="shot"><img src="img/file.webp" width="820" height="461" loading="lazy" alt="The Case File style of the cockpit."></div><figcaption><b>Case File</b></figcaption></figure>
+    </div>
+    <ul class="chips center" aria-label="Interface details">
+      <li class="chip">Frosted glass over your wallpaper</li><li class="chip">6 of 19 side panels</li><li class="chip">Wallpaper redrawn in light</li><li class="chip">Laptop to 4K</li>
+    </ul>
+  </div>
+</section>
+
+<!-- MEMORY -->
+<section class="sec alt" id="memory" aria-labelledby="mem-h">
+  <div class="wrap two">
+    <div data-reveal>
+      <p class="k">Memory</p>
+      <h2 id="mem-h">It <em>remembers</em></h2>
+      <ol class="chat" aria-label="Example conversation">
+        <li class="me">Remember that I film on Sundays</li>
+        <li class="ai">Got it. I'll remember.</li>
+        <li class="gap">One week later</li>
+        <li class="me">When do I film?</li>
+        <li class="ai">On Sundays.</li>
+      </ol>
+    </div>
+    <dl class="facts" data-reveal>
+      <div><dt>Stored in</dt><dd>One SQLite file on your PC</dd></div>
+      <div><dt>Backed up</dt><dd>Once a day, kept for 7 days</dd></div>
+      <div><dt>Kept from</dt><dd>Online AI, unless you allow it</dd></div>
+      <div><dt>Reset</dt><dd>Delete one folder</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section class="sec" id="how" aria-labelledby="how-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Architecture</p>
+      <h2 id="how-h">Small programs, <em>one private pipe</em></h2>
+      <p class="sub">No network port is opened. Model processes are tied to the core with a Windows job, so none are left behind.</p>
+    </header>
+    <div class="arch" data-reveal>
+      <article class="card"><p class="tag">Screen</p><h3 class="mono">AizenSpatial.exe</h3><p>Cockpit, windows, typing bar, sound, shortcuts. Decides nothing.</p><p class="tech">Direct3D 11 · Direct2D · XAudio2</p></article>
+      <div class="link-lbl"><span class="line" aria-hidden="true"></span><span>Named pipe, your account only</span></div>
+      <article class="card hi"><p class="tag">Brain</p><h3 class="mono">AizenCore.exe</h3><p>Memory, planning, permissions, voice, models and accounts.</p><p class="tech">If one side stops, the other reconnects</p></article>
+      <div class="link-lbl"><span class="line" aria-hidden="true"></span><span>Loaded on need, freed when idle</span></div>
+      <article class="card"><p class="tag">Local models</p><h3 class="mono">llama-server<br>whisper-server</h3><p>Reasoning and speech recognition, offline.</p></article>
+    </div>
+    <div class="grid g2 tools" data-reveal-group>
+      <div class="card row-card"><h3 class="mono">AizenSettings.exe</h3><p>Settings window</p></div>
+      <div class="card row-card"><h3 class="mono">aizen-cli.exe</h3><p>Scripts, and MCP for other assistants</p></div>
+    </div>
+
+    <header class="sec-head sub-sec" data-reveal>
+      <p class="k">One request</p>
+      <h2>From words to a <em>checked result</em></h2>
+    </header>
+    <ol class="flow" data-flow aria-label="How one request is handled">
+      <li class="step"><p class="tag">Input</p><h3>Voice, typing, phone, timer</h3></li>
+      <li class="step"><p class="tag">Router</p><h3>Known command?</h3><p>Runs at once, no model, under 50 ms</p></li>
+      <li class="step"><p class="tag">Cortex</p><h3>Your AI picks tools</h3><p>Local or online</p></li>
+      <li class="step key"><p class="tag">Guardian</p><h3>Allow, ask or refuse</h3><p>Logged before it runs</p></li>
+      <li class="step"><p class="tag">Verify</p><h3>Read back</h3><p>“Done” only when it really is</p></li>
+    </ol>
+    <div class="choice" data-reveal>
+      <h3 class="mini-h left">Your AI, <em>your choice.</em></h3>
+      <ul class="chips" aria-label="Supported AI">
+        <li class="chip">Gemini</li><li class="chip">ChatGPT</li><li class="chip">Claude</li><li class="chip">OpenRouter</li><li class="chip">Groq</li><li class="chip">Any OpenAI-format server</li><li class="chip hi">llama.cpp on your GPU</li>
+      </ul>
+    </div>
+
+    <header class="sec-head sub-sec" data-reveal>
+      <p class="k">Voice</p>
+      <h2>The voice <em>pipeline</em></h2>
+    </header>
+    <ol class="flow" data-flow aria-label="The voice pipeline">
+      <li class="step key"><p class="tag">Wake word</p><h3>“Aizen”</h3><p>sherpa-onnx keyword model, on the PC</p></li>
+      <li class="step"><p class="tag">Clean up</p><h3>Speech found</h3><p>Silero VAD, GTCRN noise removal</p></li>
+      <li class="step"><p class="tag">Hear</p><h3>Speech to text</h3><p>Gemini Live, or Whisper offline</p></li>
+      <li class="step"><p class="tag">Think</p><h3>Same assistant</h3><p>Same tools as typing</p></li>
+      <li class="step"><p class="tag">Speak</p><h3>Voice out</h3><p>Gemini Live, or Kokoro offline</p></li>
+    </ol>
+    <div class="grid g3" data-reveal-group>
+      <article class="card"><h3>Interrupt any time</h3><p>“Stop”, “that's all”, “stay in background”, all heard on the PC.</p></article>
+      <article class="card"><h3>Approvals stay yours</h3><p>Yes or no comes from your own words, never from the model.</p></article>
+      <article class="card"><h3>Works without internet</h3><p>A fully local chain with an NVIDIA card.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- STACK -->
+<section class="sec alt" id="stack" aria-labelledby="stack-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Tech stack</p>
+      <h2 id="stack-h">What it's <em>built with</em></h2>
+    </header>
+    <dl class="stack" data-reveal>
+      <div><dt>Language</dt><dd>C# on .NET 10, Windows 10 and 11</dd><dd class="r">8 projects, with tests</dd></div>
+      <div><dt>Rendering</dt><dd>Vortice: Direct3D 11, Direct2D, XAudio2</dd><dd class="r">Settings window in WPF</dd></div>
+      <div><dt>Storage</dt><dd>SQLite, one file</dd><dd class="r">Daily backups, 7 days</dd></div>
+      <div><dt>Secrets</dt><dd>Encrypted for your Windows account</dd><dd class="r">Sent only to their own service</dd></div>
+      <div><dt>Local AI</dt><dd>llama.cpp with Gemma</dd><dd class="r">Downloads checked by SHA-256</dd></div>
+      <div><dt>Speech</dt><dd>sherpa-onnx, ONNX Runtime, whisper.cpp, Kokoro</dd><dd class="r">Silero VAD, GTCRN</dd></div>
+      <div><dt>PC control</dt><dd>UI Automation, then on-screen text, then keyboard and mouse</dd><dd class="r">Windows text recognition</dd></div>
+      <div><dt>Phone</dt><dd>Your own free Cloudflare node</dd><dd class="r">End-to-end encrypted</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- SAFETY -->
+<section class="sec" id="safety" aria-labelledby="safe-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Safety and privacy</p>
+      <h2 id="safe-h">Trust, <em>by design</em></h2>
+    </header>
+    <div class="grid g4" data-reveal-group>
+      <article class="card"><p class="tag">Ask first</p><h3>Nothing irreversible without your yes</h3></article>
+      <article class="card"><p class="tag">Audit</p><h3>Append-only history, each line chained to the last</h3></article>
+      <article class="card"><p class="tag">Data</p><h3>No AIZEN account. No tracking.</h3></article>
+      <article class="card"><p class="tag">Network</p><h3>No open port. Only the services you choose.</h3></article>
+    </div>
+    <p class="kill" data-reveal><kbd>Ctrl</kbd><span aria-hidden="true">+</span><kbd>Alt</kbd><span aria-hidden="true">+</span><kbd class="hi">End</kbd><span class="kill-t">stops <em>everything.</em></span></p>
+  </div>
+</section>
+
+<!-- IDEA + ROADMAP -->
+<section class="sec alt" id="roadmap" aria-labelledby="road-h">
+  <div class="wrap">
+    <div class="two idea" data-reveal>
+      <div>
+        <p class="k">The idea</p>
+        <h2>A JARVIS that's <em>actually mine</em></h2>
+      </div>
+      <p class="sub">I kept watching “I built my own JARVIS” videos. I wanted one that lives on my own desktop, works with my own files and apps, and doesn't need everything sent to someone's server.</p>
+    </div>
+    <header class="sec-head sub-sec" data-reveal>
+      <p class="k">Roadmap</p>
+      <h2 id="road-h">What's <em>next</em></h2>
+    </header>
+    <div class="grid g4" data-reveal-group>
+      <article class="card"><span class="num">1</span><h3>Offline AI on AMD and Intel GPUs</h3><p>Only NVIDIA today</p></article>
+      <article class="card"><span class="num">2</span><h3>Tested on real Windows 10 PCs</h3><p>Supported in code, built on 11</p></article>
+      <article class="card"><span class="num">3</span><h3>Works more apps, more reliably</h3><p>Pressing buttons sometimes misses</p></article>
+      <article class="card hi"><span class="num on">4</span><h3>Your idea</h3><p><a href="https://github.com/bishal7448/AIZEN/issues">Open an issue</a> or a pull request</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- THANKS -->
+<section class="sec" id="thanks" aria-labelledby="thanks-h">
+  <div class="wrap">
+    <header class="sec-head" data-reveal>
+      <p class="k">Thank you</p>
+      <h2 id="thanks-h">Built on <em>open source</em></h2>
+      <p class="sub">Thank you to everyone who made them. The full list and licences are in <a href="https://github.com/bishal7448/AIZEN/blob/main/THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
+    </header>
+    <ul class="oss" data-reveal-group>
+      <li>.NET</li><li>SQLite</li><li>Vortice</li><li>sherpa-onnx</li>
+      <li>ONNX Runtime</li><li>ITACHI</li><li>Silero VAD</li><li>llama.cpp</li>
+      <li>whisper.cpp</li><li>Kokoro</li><li>Gemma</li><li>Whisper</li>
+    </ul>
+  </div>
+</section>
+
+<!-- DOWNLOAD -->
+<section class="sec get" id="download" aria-labelledby="get-h">
+  <div class="wrap two">
+    <div data-reveal>
+      <p class="k">Free · open source · MIT licence</p>
+      <h2 id="get-h">Get <em>AIZEN</em></h2>
+      <p class="sub">64-bit Windows 11, or Windows 10 version 2004 or newer. About 300 MB. No administrator rights.</p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/bishal7448/AIZEN/releases/latest">Download the latest release</a>
+        <a class="btn btn-ghost" href="https://github.com/bishal7448/AIZEN#readme">Read the guide</a>
+      </div>
+    </div>
+    <ol class="steps" data-reveal>
+      <li><h3>Open the Releases page</h3><p><a class="mono" href="https://github.com/bishal7448/AIZEN/releases/latest">github.com/bishal7448/AIZEN/releases</a></p></li>
+      <li><h3>Download AIZEN-Setup-2.0.3.exe</h3><p>It's under Assets.</p></li>
+      <li><h3>Run it</h3><p>If Windows warns, choose More info, then Run anyway.</p></li>
+      <li class="last"><h3>Add an AI key</h3><p>A free Gemini key works. Then say “Aizen”.</p></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="me"><img src="img/avatar.webp" width="40" height="40" alt="" loading="lazy"><div><b>Made by Bishal Saha</b><a class="mono" href="https://github.com/bishal7448">github.com/bishal7448</a></div></div>
+    <ul class="foot-links">
+      <li><a href="https://github.com/bishal7448/AIZEN">Source</a></li>
+      <li><a href="https://github.com/bishal7448/AIZEN/releases">Releases</a></li>
+      <li><a href="https://github.com/bishal7448/AIZEN/issues">Issues</a></li>
+      <li><a href="https://github.com/bishal7448/AIZEN/blob/main/LICENSE">MIT licence</a></li>
+    </ul>
+    <p class="fine">AIZEN's code is under the MIT licence. The eye wallpaper shown on this page is fan art, not made by this project, and isn't covered by that licence. Other people's work inside AIZEN keeps its own licence.</p>
+  </div>
+</footer>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
