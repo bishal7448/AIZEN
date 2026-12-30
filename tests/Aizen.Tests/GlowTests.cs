@@ -29,6 +29,40 @@ public class GlowTests
         Assert.True(e[row + 40] > .9f); Assert.True(e[row + 10] < .01f); Assert.True(e[row + 70] < .01f);
     }
 
+    [Theory]
+    [InlineData(5, 3, 6)]       // the blur extends past both edges
+    [InlineData(128, 69, 1)]    // one full strip
+    [InlineData(135, 4, 9)]     // a short last strip and a radius larger than the height
+    [InlineData(277, 63, 26)]   // multiple strips with a partial vector
+    public void Blur_matches_scalar_running_sums_exactly(int w, int h, int radius)
+    {
+        var random = new Random(17);
+        var pixels = Enumerable.Range(0, w * h).Select(_ => random.NextSingle()).ToArray();
+        var expected = (float[])pixels.Clone();
+        var temp = new float[w * h];
+
+        // This sigma selects three boxes of the same radius.
+        float sigma = MathF.Sqrt(radius * (radius + 1));
+        for (int pass = 0; pass < 3; pass++)
+        {
+            for (int y = 0; y < h; y++) Line(expected, temp, y * w, 1, w);
+            for (int x = 0; x < w; x++) Line(temp, expected, x, w, h);
+        }
+        Assert.Equal(expected, Glow.Blur(pixels, w, h, sigma));
+
+        void Line(float[] source, float[] dest, int start, int stride, int length)
+        {
+            float At(int i) => source[start + Math.Clamp(i, 0, length - 1) * stride];
+            float inv = 1f / (2 * radius + 1), sum = At(0) * (radius + 1);
+            for (int i = 0; i < radius; i++) sum += At(i);
+            for (int i = 0; i < length; i++)
+            {
+                sum += At(i + radius) - At(i - radius - 1);
+                dest[start + i * stride] = sum * inv;
+            }
+        }
+    }
+
     [Theory] [InlineData("neon")] [InlineData("hologram")] [InlineData("night")]
     public void Every_look_draws_the_lines_and_leaves_plain_areas_dark(string look)
     {

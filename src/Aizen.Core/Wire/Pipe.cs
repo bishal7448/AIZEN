@@ -117,7 +117,21 @@ public sealed class PipeClient : Peer, IDisposable
     {
         for (int miss = 0; !_stop.IsCancellationRequested;)
         {
-            if (!IsConnected) { try { await Connect(1500); miss = 0; } catch (Exception) { if (miss++ % 20 == 1) whenMissing?.Invoke(); } }
+            if (!IsConnected)
+            {
+                // Probe briefly for an existing core. Once launched, wait on its pipe immediately
+                // so we can connect as soon as it is listening, even on a slow first start.
+                try { await Connect(miss == 0 && whenMissing != null ? 100 : 1500); miss = 0; }
+                catch (Exception) when (_stop.IsCancellationRequested) { return; }
+                catch (Exception)
+                {
+                    if (whenMissing != null && miss++ % 20 == 0)
+                    {
+                        whenMissing();
+                        continue;
+                    }
+                }
+            }
             try { await Task.Delay(500, _stop.Token); } catch (OperationCanceledException) { return; }
         }
     }

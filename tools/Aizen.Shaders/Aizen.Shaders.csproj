@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.*" />
+    <Compile Include="../../src/Aizen.Spatial/Fx.cs" Link="Fx.cs" />
+  </ItemGroup>
+</Project>

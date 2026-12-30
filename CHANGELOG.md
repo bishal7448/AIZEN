@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.0.4, December 2026
+
+- AIZEN starts its core sooner when it isn't already running and connects as soon as the core is ready.
+- The eye appears sooner. AIZEN now compiles all 24 graphics shaders during the build, keeping the startup animation and its timing unchanged.
+- Neon lines, Hologram and Night glow render faster when you change your wallpaper style. The blur and edge detection use SIMD where available and reuse temporary memory.
+
 ## 2.0.3, December 2026
 
 - `THIRD-PARTY-NOTICES.txt`, shipped with every install: the full licence and notices of each open-source library, model and typeface inside AIZEN. `scripts/notices.py` rebuilds it.

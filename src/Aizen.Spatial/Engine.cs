@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Aizen.Shell.Interop;
 using Aizen.Shell.Render;
-using Vortice.D3DCompiler;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
@@ -13,7 +12,6 @@ namespace Aizen.Spatial;
 
 [StructLayout(LayoutKind.Sequential)] public struct Vtx(Vector3 p, Vector3 n, Vector2 t) { public Vector3 P = p, N = n; public Vector2 T = t; }
 public sealed class Mesh(ID3D11Buffer b, int n) : IDisposable { public ID3D11Buffer Buffer => b; public int Count => n; public void Dispose() => b.Dispose(); }
-public enum Fx { Metal, Glass, Text, Image, Line, Arc, Glow, Disc, Iris, Flare, Voice, Shade, Meter, Holo, Visor, Wall, Card, Photo }
 
 /// <summary>
 /// The renderer. One transparent full-screen surface holds real 3D geometry; whatever isn't drawn is simply the desktop.
@@ -38,9 +36,13 @@ public sealed unsafe class Engine : IDisposable
     {
         W = w; H = h; D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0], out ID3D11Device? d).CheckError(); D = d!; _c = D.ImmediateContext;
         using (var mt = D.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
-        using var r = new StreamReader(typeof(Engine).Assembly.GetManifestResourceStream("Fx.hlsl")!); var src = r.ReadToEnd(); ReadOnlyMemory<byte> Comp(string e, string p) => Compiler.Compile(src, e, "Fx.hlsl", p, ShaderFlags.OptimizationLevel3);
-        var code = Comp("vs", "vs_5_0"); _vs = D.CreateVertexShader(code.Span); _il = D.CreateInputLayout([new("POSITION", 0, Format.R32G32B32_Float, 0, 0), new("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new("TEXCOORD", 0, Format.R32G32_Float, 24, 0)], code.Span);
-        _full = D.CreateVertexShader(Comp("vs_full", "vs_5_0").Span); ID3D11PixelShader Ps(string e) => D.CreatePixelShader(Comp(e, "ps_5_0").Span);
+        using var shaders = new BinaryReader(typeof(Engine).Assembly.GetManifestResourceStream("Fx.bin")!);
+        var programs = new Dictionary<string, byte[]>();
+        while (shaders.BaseStream.Position < shaders.BaseStream.Length)
+            programs.Add(shaders.ReadString(), shaders.ReadBytes(shaders.ReadInt32()));
+        ReadOnlySpan<byte> code = programs["vs"];
+        _vs = D.CreateVertexShader(code); _il = D.CreateInputLayout([new("POSITION", 0, Format.R32G32B32_Float, 0, 0), new("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new("TEXCOORD", 0, Format.R32G32_Float, 24, 0)], code);
+        _full = D.CreateVertexShader(programs["vs_full"].AsSpan()); ID3D11PixelShader Ps(string e) => D.CreatePixelShader(programs[e].AsSpan());
         _ps = [.. Enum.GetNames<Fx>().Select(n => Ps("ps_" + n.ToLowerInvariant()))]; _bright = Ps("ps_bright"); _down = Ps("ps_down"); _up = Ps("ps_up"); _final = Ps("ps_final");
         _fk = Cb(sizeof(FrameK)); _ok = Cb(sizeof(ObjK)); _hk = Cb(96 * 4);
         _over = D.CreateBlendState(new BlendDescription(Blend.One, Blend.InverseSourceAlpha, Blend.One, Blend.InverseSourceAlpha)); _add = D.CreateBlendState(new BlendDescription(Blend.One, Blend.One, Blend.One, Blend.One)); _none = D.CreateBlendState(BlendDescription.Opaque);
